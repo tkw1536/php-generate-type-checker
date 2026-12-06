@@ -8,7 +8,7 @@ Parse [PHPDoc types as supported by PHPStan](https://phpstan.org/writing-php-cod
 
 **[Open the live demo](https://check.guys.wtf)** — paste a PHPDoc `@phpstan-type` block (or plain types) and copy the generated PHP.
 
-![Light-theme UI: PHPDoc @phpstan-type UserAddress input on the left with Output, Arrays, and Aliases options; Errors / Type / Trace / PHP Code tabs on the right with the generated isUserAddress checker; footer with build time and GitHub credit](docs/ui.png)
+![Light-theme UI: PHPDoc @phpstan-type UserAddress input on the left with Output, Arrays, and Aliases options; Errors / Type / Trace / PHP Code tabs on the right with the generated isUserAddress checker](docs/ui.png)
 
 ## Features
 
@@ -513,6 +513,7 @@ yarn report:optimizer-stats # aggregate simplify metrics over generator fixtures
 yarn check:phpstan          # validate goldens hold up against actual phpstan
 yarn check:runtime          # validate generated checkers actually produce correct results in php
 yarn download:phpstan       # fetch phpstan/phpstan.phar (optional: yarn download:phpstan -- <version>)
+yarn update:screenshot      # rebuild and recapture docs/ui.png via playwright-core
 yarn build
 yarn lint                   # Oxlint
 yarn lint:fix

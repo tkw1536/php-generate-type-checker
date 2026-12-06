@@ -1873,6 +1873,7 @@ __metadata:
     highlight.js: "npm:^11.12.0"
     oxlint: "npm:^1.92.0"
     oxlint-tsgolint: "npm:^7.0.2006"
+    playwright-core: "npm:^1.65.2"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.3.6"
     vitest: "npm:^5.1.0"
@@ -1899,6 +1900,15 @@ __metadata:
   version: 4.0.7
   resolution: "picomatch@npm:4.0.7"
   checksum: 10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f
+  languageName: node
+  linkType: hard
+
+"playwright-core@npm:^1.65.2":
+  version: 1.65.2
+  resolution: "playwright-core@npm:1.65.2"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/046623f10fcc617d85c363e0d5279bac2dba6929fe168c9ef468ca9a19acded9bb9dcb3281750820446ca2c247d89bcb224e2e6fc522187079d177e0ecf94fef
   languageName: node
   linkType: hard
 

@@ -17,6 +17,7 @@
     "update_fixtures:generator": "node ./src/generator/testdata/update-testdata.mjs",
     "review_fixtures:generator": "node ./src/generator/testdata/review-fixtures.mjs",
     "update_fixtures:parser": "node ./src/parser/testdata/update-testdata.mjs",
+    "update:screenshot": "node ./docs/update-screenshot.mjs",
     "test:watch": "vitest",
     "spellcheck": "cspell .",
     "lint": "oxlint",
@@ -28,6 +29,7 @@
     "happy-dom": "^21.0.4",
     "oxlint": "^1.92.0",
     "oxlint-tsgolint": "^7.0.2006",
+    "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.0"
