@@ -203,8 +203,8 @@ When updating `docs/ui.png`:
 ```js
 (() => {
   localStorage.setItem('php-type-checker-theme', 'light');
-  const W = 1280;
-  const H = 800;
+  const W = 1600;
+  const H = 900;
   const win = window.open(
     location.href,
     'readme-screenshot',

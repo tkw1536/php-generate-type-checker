@@ -1,6 +1,7 @@
-import type {
-  CheckerOutputMode,
-  EmitAliasesMode,
+import {
+  DEFAULT_EMIT_ALIASES_MODE,
+  type CheckerOutputMode,
+  type EmitAliasesMode,
 } from '../generator/options.ts';
 import {
   replaceLocationFragment,
@@ -44,7 +45,7 @@ export function getEmitPhpstanTypeAliases(): EmitAliasesMode {
   if (v === 'none' || v === 'local' || v === 'top') {
     return v;
   }
-  return 'none';
+  return DEFAULT_EMIT_ALIASES_MODE;
 }
 
 export function getResolveAliases(): boolean {

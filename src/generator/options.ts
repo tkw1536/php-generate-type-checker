@@ -7,7 +7,7 @@ export type CheckerOutputMode =
 /** Where to re-emit input `@phpstan-type` aliases in generated PHP. */
 export type EmitAliasesMode = 'none' | 'local' | 'top';
 
-export const DEFAULT_EMIT_ALIASES_MODE: EmitAliasesMode = 'none';
+export const DEFAULT_EMIT_ALIASES_MODE: EmitAliasesMode = 'local';
 
 /** Normalize legacy boolean or 3-mode alias emission setting to {@link EmitAliasesMode}. */
 export function normalizeEmitAliasesMode(

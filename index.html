@@ -37,81 +37,84 @@
             <textarea id="type-input" spellcheck="false" aria-label="PHPDoc @phpstan-type aliases or plain types" placeholder="/** @phpstan-type Name … */ (or plain type expressions)"></textarea>
           </div>
           <div class="panel-footer panel-footer--generate">
-            <div class="panel-footer-options">
+            <div class="panel-footer-group" role="group" aria-labelledby="footer-group-output">
+              <span id="footer-group-output" class="panel-footer-group-title">Output</span>
               <div class="panel-footer-option-row">
-                <label class="panel-footer-option" for="generate-verbose-phpdoc">
-                  <input
-                    type="checkbox"
-                    id="generate-verbose-phpdoc"
-                  >
-                  <span>Verbose PHPDoc</span>
-                </label>
-                <button
-                  type="button"
-                  class="option-help"
-                  aria-label="Help: Verbose PHPDoc"
-                  aria-describedby="help-verbose-phpdoc"
-                  data-tooltip="When on, each checker gets a multi-line PHPDoc with a summary, @param, @return, and @phpstan-assert-if-true. When off (default), only the one-line assert comment is emitted."
-                >?</button>
-                <span id="help-verbose-phpdoc" class="visually-hidden">When on, each checker gets a multi-line PHPDoc with a summary, @param, @return, and @phpstan-assert-if-true. When off (default), only the one-line assert comment is emitted.</span>
-              </div>
-              <div class="panel-footer-option-row generate-docblock-option" hidden>
-                <label class="panel-footer-emit" for="generate-emit-aliases">
-                  <span id="emit-aliases-label" class="panel-footer-emit-label">Emit aliases</span>
-                  <select id="generate-emit-aliases" class="panel-footer-select" aria-labelledby="emit-aliases-label">
-                    <option value="none" selected>None</option>
-                    <option value="local">Local</option>
-                    <option value="top">Top</option>
+                <label class="panel-footer-emit" for="generate-output-mode">
+                  <span id="emit-as-label" class="panel-footer-emit-label">Emit as</span>
+                  <select id="generate-output-mode" class="panel-footer-select" aria-labelledby="emit-as-label">
+                    <option value="function" selected>Function</option>
+                    <option value="public_static">public static</option>
+                    <option value="protected_static">protected static</option>
+                    <option value="private_static">private static</option>
                   </select>
                 </label>
                 <button
                   type="button"
                   class="option-help"
-                  aria-label="Help: Emit aliases"
-                  aria-describedby="help-emit-aliases"
-                  data-tooltip="Controls where input @phpstan-type aliases are re-emitted: None omits them, Local puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class."
+                  aria-label="Help: Emit as"
+                  aria-describedby="help-emit-as"
+                  data-tooltip="Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility."
                 >?</button>
-                <span id="help-emit-aliases" class="visually-hidden">Controls where input @phpstan-type aliases are re-emitted: None omits them, Local puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class.</span>
+                <span id="help-emit-as" class="visually-hidden">Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility.</span>
+              </div>
+              <div class="panel-footer-inline-pair">
+                <div class="panel-footer-option-row">
+                  <label class="panel-footer-option" for="generate-prioritize-readability">
+                    <input
+                      type="checkbox"
+                      id="generate-prioritize-readability"
+                      checked
+                    >
+                    <span>Optimize</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="option-help"
+                    aria-label="Help: Optimize"
+                    aria-describedby="help-optimize"
+                    data-tooltip="When on, rewrites the abstract checkers until stable (inline, simplify, DCE, and related passes) before PHP is rendered. When off, Optimize is skipped."
+                  >?</button>
+                  <span id="help-optimize" class="visually-hidden">When on, rewrites the abstract checkers until stable (inline, simplify, DCE, and related passes) before PHP is rendered. When off, Optimize is skipped.</span>
+                </div>
+                <div class="panel-footer-option-row">
+                  <label class="panel-footer-option" for="generate-verbose-phpdoc">
+                    <input
+                      type="checkbox"
+                      id="generate-verbose-phpdoc"
+                    >
+                    <span>Verbose PHPDoc</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="option-help"
+                    aria-label="Help: Verbose PHPDoc"
+                    aria-describedby="help-verbose-phpdoc"
+                    data-tooltip="When on, each checker gets a multi-line PHPDoc with a summary, @param, @return, and @phpstan-assert-if-true. When off (default), only the one-line assert comment is emitted."
+                  >?</button>
+                  <span id="help-verbose-phpdoc" class="visually-hidden">When on, each checker gets a multi-line PHPDoc with a summary, @param, @return, and @phpstan-assert-if-true. When off (default), only the one-line assert comment is emitted.</span>
+                </div>
               </div>
             </div>
-            <div class="panel-footer-options">
+            <div class="panel-footer-group" role="group" aria-labelledby="footer-group-arrays">
+              <span id="footer-group-arrays" class="panel-footer-group-title">Arrays</span>
               <div class="panel-footer-option-row">
-                <label class="panel-footer-option" for="generate-prioritize-readability">
+                <label class="panel-footer-option" for="generate-seal-array-shapes">
                   <input
                     type="checkbox"
-                    id="generate-prioritize-readability"
-                    checked
+                    id="generate-seal-array-shapes"
                   >
-                  <span>Optimize</span>
+                  <span>Sealed array shapes</span>
                 </label>
                 <button
                   type="button"
                   class="option-help"
-                  aria-label="Help: Optimize"
-                  aria-describedby="help-optimize"
-                  data-tooltip="When on, rewrites the abstract checkers until stable (inline, simplify, DCE, and related passes) before PHP is rendered. When off, Optimize is skipped."
+                  aria-label="Help: Sealed array shapes"
+                  aria-describedby="help-seal-array-shapes"
+                  data-tooltip="When on, array and list shapes without a trailing … reject unknown keys (PHPStan 2.2 bleeding-edge sealed shapes). When off (default), those shapes allow extra keys, matching PHPStan’s default today. @phpstan-assert-if-true still uses the input type."
                 >?</button>
-                <span id="help-optimize" class="visually-hidden">When on, rewrites the abstract checkers until stable (inline, simplify, DCE, and related passes) before PHP is rendered. When off, Optimize is skipped.</span>
+                <span id="help-seal-array-shapes" class="visually-hidden">When on, array and list shapes without a trailing … reject unknown keys (PHPStan 2.2 bleeding-edge sealed shapes). When off (default), those shapes allow extra keys, matching PHPStan’s default today. @phpstan-assert-if-true still uses the input type.</span>
               </div>
-              <div class="panel-footer-option-row generate-docblock-option" hidden>
-                <label class="panel-footer-option" for="generate-resolve-aliases">
-                  <input
-                    type="checkbox"
-                    id="generate-resolve-aliases"
-                  >
-                  <span>Inline aliases</span>
-                </label>
-                <button
-                  type="button"
-                  class="option-help"
-                  aria-label="Help: Inline aliases"
-                  aria-describedby="help-resolve-aliases"
-                  data-tooltip="When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker."
-                >?</button>
-                <span id="help-resolve-aliases" class="visually-hidden">When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker.</span>
-              </div>
-            </div>
-            <div class="panel-footer-options">
               <div class="panel-footer-option-row">
                 <label class="panel-footer-option" for="generate-unsafe-string-array-keys">
                   <input
@@ -138,42 +141,44 @@
                 >?</button>
                 <span id="help-unsafe-string-array-keys" class="visually-hidden">When on, array and non-empty-array keys written as string are checked like int|non-decimal-int-string (PHPStan reportUnsafeArrayStringKeyCasting: detect), matching real PHP key casting. When off (default), keys stay string checks — same runtime accept set as PHPStan default/prevent. @phpstan-assert-if-true still uses the input type.</span>
               </div>
+            </div>
+            <div class="panel-footer-group generate-docblock-option" role="group" aria-labelledby="footer-group-aliases" hidden>
+              <span id="footer-group-aliases" class="panel-footer-group-title">Aliases</span>
               <div class="panel-footer-option-row">
-                <label class="panel-footer-option" for="generate-seal-array-shapes">
-                  <input
-                    type="checkbox"
-                    id="generate-seal-array-shapes"
-                  >
-                  <span>Sealed array shapes</span>
+                <label class="panel-footer-emit" for="generate-emit-aliases">
+                  <span id="emit-aliases-label" class="panel-footer-emit-label">Emit</span>
+                  <select id="generate-emit-aliases" class="panel-footer-select" aria-labelledby="footer-group-aliases emit-aliases-label">
+                    <option value="none">None</option>
+                    <option value="local" selected>Local</option>
+                    <option value="top">Top</option>
+                  </select>
                 </label>
                 <button
                   type="button"
                   class="option-help"
-                  aria-label="Help: Sealed array shapes"
-                  aria-describedby="help-seal-array-shapes"
-                  data-tooltip="When on, array and list shapes without a trailing … reject unknown keys (PHPStan 2.2 bleeding-edge sealed shapes). When off (default), those shapes allow extra keys, matching PHPStan’s default today. @phpstan-assert-if-true still uses the input type."
+                  aria-label="Help: Emit aliases"
+                  aria-describedby="help-emit-aliases"
+                  data-tooltip="Controls where input @phpstan-type aliases are re-emitted: None omits them, Local (default) puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class."
                 >?</button>
-                <span id="help-seal-array-shapes" class="visually-hidden">When on, array and list shapes without a trailing … reject unknown keys (PHPStan 2.2 bleeding-edge sealed shapes). When off (default), those shapes allow extra keys, matching PHPStan’s default today. @phpstan-assert-if-true still uses the input type.</span>
+                <span id="help-emit-aliases" class="visually-hidden">Controls where input @phpstan-type aliases are re-emitted: None omits them, Local (default) puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class.</span>
               </div>
-            </div>
-            <div class="panel-footer-option-row panel-footer-emit-row">
-              <label class="panel-footer-emit" for="generate-output-mode">
-                <span id="emit-as-label" class="panel-footer-emit-label">Emit as</span>
-                <select id="generate-output-mode" class="panel-footer-select" aria-labelledby="emit-as-label">
-                  <option value="function" selected>Function</option>
-                  <option value="public_static">public static</option>
-                  <option value="protected_static">protected static</option>
-                  <option value="private_static">private static</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                class="option-help"
-                aria-label="Help: Emit as"
-                aria-describedby="help-emit-as"
-                data-tooltip="Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility."
-              >?</button>
-              <span id="help-emit-as" class="visually-hidden">Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility.</span>
+              <div class="panel-footer-option-row">
+                <label class="panel-footer-option" for="generate-resolve-aliases">
+                  <input
+                    type="checkbox"
+                    id="generate-resolve-aliases"
+                  >
+                  <span>Inline</span>
+                </label>
+                <button
+                  type="button"
+                  class="option-help"
+                  aria-label="Help: Inline aliases"
+                  aria-describedby="help-resolve-aliases"
+                  data-tooltip="When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker."
+                >?</button>
+                <span id="help-resolve-aliases" class="visually-hidden">When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker.</span>
+              </div>
             </div>
           </div>
         </section>
