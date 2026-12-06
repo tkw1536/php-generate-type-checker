@@ -15,5 +15,9 @@ export function generateChecker(
   typeString: string,
   options?: GenerateCheckerOptionsWithAliases,
 ): string {
-  return runGeneratePipeline(typeString, options).php;
+  const result = runGeneratePipeline(typeString, options);
+  if (result.php === '' && result.failures.length > 0) {
+    throw result.failures[0].error;
+  }
+  return result.php;
 }

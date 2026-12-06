@@ -33,6 +33,9 @@ export function buildExamplesBody(input, requireClass) {
     /** @type {string[]} */
     const packed = [];
     for (const ast of asts) {
+      if (ast === null) {
+        continue;
+      }
       const body = packExamplesPhp(ast, { requireClass });
       if (body !== null && body !== '') {
         packed.push(body);

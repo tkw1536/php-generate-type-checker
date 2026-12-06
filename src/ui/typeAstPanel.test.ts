@@ -1,6 +1,17 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it } from 'vitest';
-import { parseCheckerInput } from '../parser/parseInput.ts';
+import {
+  parseCheckerInput,
+  type ParsedCheckerEntry,
+  type ParsedCheckerEntryOk,
+} from '../parser/parseInput.ts';
+
+function requireOk(entry: ParsedCheckerEntry): ParsedCheckerEntryOk {
+  if (!entry.ok) {
+    throw entry.error;
+  }
+  return entry;
+}
 import {
   formatTypeAstAstJson,
   formatTypeAstSourceJson,
@@ -63,8 +74,9 @@ describe('TypeAstPanel leaf switching', () => {
     const entries = parseCheckerInput(TWO_ALIASES);
     panel.setEntries(entries);
 
+    const first = requireOk(entries[0]);
     body.querySelectorAll<HTMLButtonElement>('.type-ast-item')[1].click();
-    expect(panel.rawText).toBe(formatTypeAstAstJson(entries[0]));
+    expect(panel.rawText).toBe(formatTypeAstAstJson(first));
     expect(body.querySelector('#type-output .json-tree')).not.toBeNull();
   });
 

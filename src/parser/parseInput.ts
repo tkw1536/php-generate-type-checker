@@ -1,5 +1,9 @@
 import type { TypeNode } from './ast.ts';
-import { validateAliasGraph } from './aliasGraph.ts';
+import {
+  TypeAliasResolveError,
+  findAliasGraphErrors,
+  findFirstFailedAliasRef,
+} from './aliasGraph.ts';
 import { assignEntryNames } from './entryNames.ts';
 import { extractInputTypes, type InputTypeEntry } from './extractInput.ts';
 import { LexerError } from './lexer.ts';
@@ -10,8 +14,9 @@ import {
   substituteAliases,
 } from './substituteAliases.ts';
 
-/** Fully parsed checker input entry (ready for a single build path). */
-export type ParsedCheckerEntry = {
+/** Successfully parsed checker input entry ready for codegen. */
+export type ParsedCheckerEntryOk = {
+  readonly ok: true;
   /** `@phpstan-type` alias name, or `null` for plain type expressions. */
   readonly aliasName: string | null;
   readonly typeString: string;
@@ -22,50 +27,117 @@ export type ParsedCheckerEntry = {
   readonly docType: string;
 };
 
+/** Checker input entry that failed parsing or alias resolution. */
+export type ParsedCheckerEntryError = {
+  readonly ok: false;
+  /** `@phpstan-type` alias name, or `null` for plain type expressions. */
+  readonly aliasName: string | null;
+  readonly typeString: string;
+  readonly error: Error;
+};
+
+/** Parsed checker input entry (either valid AST or per-entry error). */
+export type ParsedCheckerEntry =
+  | ParsedCheckerEntryOk
+  | ParsedCheckerEntryError;
+
 export type ParseCheckerInputOptions = {
   /** When true, inline alias cross-references into each body. Default: false. */
   readonly resolveAliases?: boolean;
 };
 
+type RawEntryOutcome =
+  | { readonly ok: true; readonly ast: TypeNode }
+  | { readonly ok: false; readonly error: Error };
+
 /**
  * Parse mixed docblock / plain input into a uniform list of named entries.
- * Docblock handling ends here — callers must not branch on input shape.
+ * Individual parse and alias errors are recorded on their entries rather than aborting sibling entries.
  */
 export function parseCheckerInput(
   source: string,
   options?: ParseCheckerInputOptions,
 ): readonly ParsedCheckerEntry[] {
   const extracted = extractInputTypes(source);
-  const rawAsts = parseEntryAsts(extracted);
-  const asts = resolveEntryAsts(extracted, rawAsts, options?.resolveAliases === true);
-
-  const names = assignEntryNames(
-    extracted.map((entry, index) => ({
-      aliasName: entry.name,
-      typeString: entry.typeString,
-      ast: asts[index],
-    })),
+  const rawOutcomes = parseEntryAsts(extracted);
+  const resolved = resolveEntryOutcomes(
+    extracted,
+    rawOutcomes,
+    options?.resolveAliases === true,
   );
-
-  return extracted.map((entry, index) => ({
-    aliasName: entry.name,
-    typeString: entry.typeString,
-    ast: asts[index],
-    functionName: names[index].functionName,
-    docType: names[index].docType,
-  }));
+  return finalizeParsedEntries(extracted, resolved);
 }
 
-function parseEntryAsts(entries: readonly InputTypeEntry[]): TypeNode[] {
-  const asts: TypeNode[] = [];
-  for (const [index, entry] of entries.entries()) {
-    try {
-      asts.push(parseType(entry.typeString));
-    } catch (err) {
-      throw remapEntryParseError(err, entry, index);
+function finalizeParsedEntries(
+  extracted: readonly InputTypeEntry[],
+  resolved: readonly RawEntryOutcome[],
+): readonly ParsedCheckerEntry[] {
+  const assignedByIndex = assignNamesForValidOutcomes(extracted, resolved);
+  return extracted.map((entry, index): ParsedCheckerEntry => {
+    const outcome = resolved[index];
+    if (!outcome.ok) {
+      return {
+        ok: false,
+        aliasName: entry.name,
+        typeString: entry.typeString,
+        error: outcome.error,
+      };
+    }
+    const names = assignedByIndex.get(index)!;
+    return {
+      ok: true,
+      aliasName: entry.name,
+      typeString: entry.typeString,
+      ast: outcome.ast,
+      functionName: names.functionName,
+      docType: names.docType,
+    };
+  });
+}
+
+function assignNamesForValidOutcomes(
+  extracted: readonly InputTypeEntry[],
+  resolved: readonly RawEntryOutcome[],
+): Map<number, { readonly functionName: string; readonly docType: string }> {
+  const validIndices: number[] = [];
+  const validForNaming: {
+    readonly aliasName: string | null;
+    readonly typeString: string;
+    readonly ast: TypeNode;
+  }[] = [];
+
+  for (const [index, outcome] of resolved.entries()) {
+    if (outcome.ok) {
+      validIndices.push(index);
+      validForNaming.push({
+        aliasName: extracted[index].name,
+        typeString: extracted[index].typeString,
+        ast: outcome.ast,
+      });
     }
   }
-  return asts;
+
+  const assigned = assignEntryNames(validForNaming);
+  const byIndex = new Map<
+    number,
+    { readonly functionName: string; readonly docType: string }
+  >();
+  for (const [i, entryIndex] of validIndices.entries()) {
+    byIndex.set(entryIndex, assigned[i]);
+  }
+  return byIndex;
+}
+
+function parseEntryAsts(
+  entries: readonly InputTypeEntry[],
+): RawEntryOutcome[] {
+  return entries.map((entry, index): RawEntryOutcome => {
+    try {
+      return { ok: true, ast: parseType(entry.typeString) };
+    } catch (err) {
+      return { ok: false, error: remapEntryParseError(err, entry, index) };
+    }
+  });
 }
 
 /** Map positions relative to {@link InputTypeEntry.typeString} onto the full input. */
@@ -94,51 +166,118 @@ function remapEntryParseError(
   return new ParseError(String(err), entry.typeStart, expressionIndex);
 }
 
-function resolveEntryAsts(
+function resolveEntryOutcomes(
   entries: readonly InputTypeEntry[],
-  rawAsts: readonly TypeNode[],
+  rawOutcomes: readonly RawEntryOutcome[],
   resolveAliases: boolean,
-): TypeNode[] {
+): RawEntryOutcome[] {
+  const afterGraph = applyAliasGraphValidation(entries, rawOutcomes);
+  if (!resolveAliases) {
+    return afterGraph;
+  }
+  return inlineSurvivingAliases(entries, afterGraph);
+}
+
+function applyAliasGraphValidation(
+  entries: readonly InputTypeEntry[],
+  rawOutcomes: readonly RawEntryOutcome[],
+): RawEntryOutcome[] {
   const namedDefs: {
     readonly name: string;
     readonly ast: TypeNode;
     readonly typeStart: number;
   }[] = [];
+  const failedAliasNames = new Set<string>();
+
   for (const [index, entry] of entries.entries()) {
-    if (entry.name !== null) {
+    if (entry.name === null) {
+      continue;
+    }
+    const outcome = rawOutcomes[index];
+    if (outcome.ok) {
       namedDefs.push({
         name: entry.name,
-        ast: rawAsts[index],
+        ast: outcome.ast,
         typeStart: entry.typeStart,
       });
+    } else {
+      failedAliasNames.add(entry.name);
     }
   }
 
-  if (namedDefs.length > 0) {
-    validateAliasGraph(namedDefs);
+  const graphErrors =
+    namedDefs.length > 0
+      ? findAliasGraphErrors(namedDefs, failedAliasNames)
+      : new Map<string, TypeAliasResolveError>();
+  for (const name of graphErrors.keys()) {
+    failedAliasNames.add(name);
   }
 
-  if (!resolveAliases || namedDefs.length === 0) {
-    return [...rawAsts];
-  }
+  return rawOutcomes.map((outcome, index) =>
+    applyGraphErrorToEntry(entries[index], outcome, graphErrors, failedAliasNames),
+  );
+}
 
+function applyGraphErrorToEntry(
+  entry: InputTypeEntry,
+  outcome: RawEntryOutcome,
+  graphErrors: ReadonlyMap<string, TypeAliasResolveError>,
+  failedAliasNames: ReadonlySet<string>,
+): RawEntryOutcome {
+  if (!outcome.ok) {
+    return outcome;
+  }
+  if (entry.name !== null) {
+    const graphErr = graphErrors.get(entry.name);
+    return graphErr === undefined ? outcome : { ok: false, error: graphErr };
+  }
+  const failedDep = findFirstFailedAliasRef(outcome.ast, failedAliasNames);
+  if (failedDep === null) {
+    return outcome;
+  }
+  return {
+    ok: false,
+    error: new TypeAliasResolveError(
+      `Depends on failed @phpstan-type alias "${failedDep}"`,
+      failedDep,
+      entry.typeStart,
+    ),
+  };
+}
+
+function inlineSurvivingAliases(
+  entries: readonly InputTypeEntry[],
+  outcomes: readonly RawEntryOutcome[],
+): RawEntryOutcome[] {
   const rawByName = new Map<string, TypeNode>();
-  for (const def of namedDefs) {
-    rawByName.set(def.name, def.ast);
+  for (const [index, entry] of entries.entries()) {
+    const outcome = outcomes[index];
+    if (entry.name !== null && outcome.ok) {
+      rawByName.set(entry.name, outcome.ast);
+    }
+  }
+  if (rawByName.size === 0) {
+    return [...outcomes];
   }
 
   const resolvedByName = new Map<string, TypeNode>();
   const resolving = new Set<string>();
-  for (const def of namedDefs) {
-    resolveAlias(def.name, rawByName, resolvedByName, resolving);
+  for (const name of rawByName.keys()) {
+    resolveAlias(name, rawByName, resolvedByName, resolving);
   }
 
-  return rawAsts.map((ast, index) => {
+  return outcomes.map((outcome, index): RawEntryOutcome => {
+    if (!outcome.ok) {
+      return outcome;
+    }
     const entry = entries[index];
     if (entry.name !== null) {
-      return resolvedByName.get(entry.name)!;
+      return { ok: true, ast: resolvedByName.get(entry.name)! };
     }
-    return substituteAliases(ast, rawByName, resolvedByName, new Set());
+    return {
+      ok: true,
+      ast: substituteAliases(outcome.ast, rawByName, resolvedByName, new Set()),
+    };
   });
 }
 

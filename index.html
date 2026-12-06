@@ -179,7 +179,19 @@
         <section class="panel panel-output" aria-labelledby="output-panel-heading">
           <h2 id="output-panel-heading" class="visually-hidden">Generated output</h2>
           <div class="panel-header output-toolbar">
-            <div class="output-tabs" role="tablist" aria-label="Output (type to PHP)">
+            <div class="output-tabs" role="tablist" aria-label="Output (errors to PHP)">
+              <button
+                type="button"
+                role="tab"
+                id="output-tab-errors"
+                class="output-tab"
+                aria-selected="false"
+                aria-controls="output-panel-errors"
+                tabindex="-1"
+                data-output-tab="errors"
+              >
+                Errors
+              </button>
               <button
                 type="button"
                 role="tab"
@@ -223,10 +235,30 @@
               hidden
               aria-live="polite"
             ><span class="visually-hidden">Updating output</span></span>
+            <button
+              id="output-error-status"
+              type="button"
+              class="output-error-status"
+              hidden
+              aria-live="polite"
+            ></button>
             <button id="output-copy" type="button" class="btn btn-copy" aria-label="Copy output to clipboard" disabled>Copy</button>
             <span id="copy-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></span>
           </div>
           <div class="panel-body panel-body--output panel-body--tabbed">
+            <div
+              id="output-panel-errors"
+              class="output-tab-panel"
+              role="tabpanel"
+              aria-labelledby="output-tab-errors"
+              tabindex="-1"
+              data-output-panel="errors"
+              hidden
+            >
+              <div class="output-tab-panel-inner" id="errors-output-body">
+                <p class="errors-empty">No errors — all types compiled successfully.</p>
+              </div>
+            </div>
             <div
               id="output-panel-type"
               class="output-tab-panel"
@@ -271,6 +303,16 @@
             class="panel-footer panel-footer--output panel-footer--caution"
             role="note"
           >
+            <div
+              class="output-footer-pane"
+              data-output-footer="errors"
+              hidden
+            >
+              <p class="output-footer-help">
+                Parse, alias, and generation errors for the current input.
+                Valid sibling types still compile into PHP.
+              </p>
+            </div>
             <div
               class="output-footer-pane"
               data-output-footer="type"

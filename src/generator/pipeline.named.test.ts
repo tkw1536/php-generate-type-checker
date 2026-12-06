@@ -78,6 +78,32 @@ function doesNotPrependAliasesWhenEmitFalse(): void {
   );
 }
 
+function isolatesCodegenFailureAndPropagatesToForwardDependents(): void {
+  const entries = parseCheckerInput(`/**
+ * @phpstan-type UsesBad array{cb: Bad}
+ * @phpstan-type Good int
+ * @phpstan-type Bad callable(int): void
+ */`);
+  const built = buildEntries(entries);
+  expect(built.ir.entries).toEqual(['isGood']);
+  expect(built.failures.map((f) => f.aliasName)).toEqual(['UsesBad', 'Bad']);
+  expect(built.phpstanTypeAliases?.map((a) => a.name)).toEqual(['Good']);
+  const php = renderChecker(optimize(built.ir).ir, {
+    typeString: 'docblock',
+    typesByName: built.typesByName,
+    docStringsByName: built.docStringsByName,
+    phpstanTypeAliases: built.phpstanTypeAliases,
+    emitPhpstanTypeAliases: true,
+    output: 'public_static',
+  });
+  expect(php).toContain('@phpstan-type Good int');
+  expect(php).not.toContain('@phpstan-type Bad');
+  expect(php).not.toContain('@phpstan-type UsesBad');
+  expect(php).toContain('public static function isGood(mixed $value): bool');
+  expect(php).not.toContain('isBad');
+  expect(php).not.toContain('isUsesBad');
+}
+
 describe('pipeline buildEntries', () => {
   it(
     'buildEntries delegates to entry checkers for alias cross-references',
@@ -94,5 +120,9 @@ describe('pipeline buildEntries', () => {
   it(
     'does not prepend aliases when emitPhpstanTypeAliases is false',
     doesNotPrependAliasesWhenEmitFalse,
+  );
+  it(
+    'isolates codegen failures and propagates them to forward-referencing dependents',
+    isolatesCodegenFailureAndPropagatesToForwardDependents,
   );
 });

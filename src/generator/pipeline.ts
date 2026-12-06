@@ -1,47 +1,31 @@
 import type { TypeNode } from '../parser/ast.ts';
-import { parseType } from '../parser/index.ts';
 import type { ParsedCheckerEntry } from '../parser/parseInput.ts';
 import {
   formatPhpstanTypeAliasesBlock,
   type PhpstanTypeAlias,
 } from '../parser/phpstanTypeDocblock.ts';
+import { Builder } from './builder/index.ts';
+import { createFunctionNameRegistry } from './builder/registry/index.ts';
 import { GenerationError } from './errors.ts';
 import type { CheckerIR } from './ir/types.ts';
-import { Builder } from './builder/index.ts';
-import {
-  createFunctionNameRegistry,
-} from './builder/registry/index.ts';
 import { optimize as optimizeIr } from './optimizer/index.ts';
 import type { OptimizeResult } from './optimizer/stats/types.ts';
 import {
   DEFAULT_CHECKER_OUTPUT,
   type GenerateCheckerOptions,
 } from './options.ts';
+import {
+  effectiveAstForOptions,
+  partitionParsedEntries,
+  phpstanAliasesFromPrepared,
+  prepareEntriesForBuild,
+  propagateBuildFailures,
+  tryBuildPreparedEntries,
+  type BuildOptions,
+  type EntryFailure,
+} from './pipeline.entries.ts';
 import { render } from './render/index.ts';
 import { formatTypeForPhpstanDoc } from './render/phpdoc.ts';
-import { unsealArrayShapesInType } from './unsealArrayShapes.ts';
-import { unsafeStringArrayKeysInType } from './unsafeStringArrayKeys.ts';
-
-export type BuildOptions = GenerateCheckerOptions & {
-  readonly parameter?: string;
-  readonly reservedNames?: readonly string[];
-  /** Source text per root type (for error reporting). */
-  readonly segmentSources?: readonly string[];
-};
-
-/**
- * Entry after option rewrites: input type drives assert docs; effective AST
- * drives IR / PHP generation (e.g. unsealed shapes).
- */
-type PreparedCheckerEntry = {
-  readonly functionName: string;
-  readonly aliasName: string | null;
-  readonly typeString: string;
-  /** Text for `@phpstan-assert-if-true` (from the input type). */
-  readonly docType: string;
-  /** AST used for codegen (may differ from the parsed input). */
-  readonly effectiveAst: TypeNode;
-};
 
 export type BuildResult = {
   readonly ir: CheckerIR;
@@ -51,6 +35,8 @@ export type BuildResult = {
   readonly docStringsByName?: Readonly<Record<string, string>>;
   /** `@phpstan-type` alias definitions for optional re-emission. */
   readonly phpstanTypeAliases?: readonly PhpstanTypeAlias[];
+  /** Per-entry parse or codegen failures (empty when all entries succeeded). */
+  readonly failures: readonly EntryFailure[];
 };
 
 export type RenderCheckerInput = GenerateCheckerOptions & {
@@ -64,6 +50,7 @@ export type RenderCheckerInput = GenerateCheckerOptions & {
 
 /**
  * Build IR from {@link parseCheckerInput} results (single generate path).
+ * Individual entry failures are collected in {@link BuildResult.failures} instead of aborting sibling entries.
  */
 export function buildEntries(
   entries: readonly ParsedCheckerEntry[],
@@ -72,116 +59,67 @@ export function buildEntries(
   if (entries.length === 0) {
     throw new GenerationError('No types to build');
   }
-  const prepared = prepareEntriesForBuild(entries, options);
-  const registry = createFunctionNameRegistry({
-    reservedNames: options?.reservedNames ?? [],
-  });
-  const aliasCheckerByName = registerAliasCheckers(prepared, registry);
-  const builder = new Builder(registry, { aliasCheckerByName });
-  const docStringsByName = addParsedEntries(builder, prepared, options);
+  const { okEntries, failuresByIndex } = partitionParsedEntries(entries);
+  const prepared = prepareEntriesForBuild(okEntries, options);
+  if (prepared.length === 0) {
+    return emptyBuildResult(failuresByIndex);
+  }
+
+  const firstPass = tryBuildPreparedEntries(prepared, options);
+  const failedIndices = new Set<number>(firstPass.failedIndices);
+  const failedAliases = collectFailedAliasNames(firstPass.failures, failuresByIndex);
+  propagateBuildFailures(prepared, failedIndices, failedAliases, failuresByIndex, options);
+
+  const surviving = prepared.filter((entry) => !failedIndices.has(entry.index));
+  if (surviving.length === 0) {
+    return emptyBuildResult(failuresByIndex);
+  }
+
+  // Rebuild cleanly when any entry failed so no orphan helpers from failed entries remain in IR.
+  const finalBuild =
+    failedIndices.size === 0
+      ? firstPass
+      : tryBuildPreparedEntries(surviving, options);
+
   return {
-    ir: builder.build(),
-    typesByName: builder.getTypesByName(),
-    docStringsByName,
-    phpstanTypeAliases: phpstanAliasesFromEntries(entries),
+    ir: finalBuild.builder.build(),
+    typesByName: finalBuild.builder.getTypesByName(),
+    docStringsByName: finalBuild.docStringsByName,
+    phpstanTypeAliases: phpstanAliasesFromPrepared(surviving),
+    failures: sortedFailures(failuresByIndex),
   };
 }
 
-/**
- * Keep assert docs from the input type; rewrite only the effective AST used
- * for IR / PHP generation.
- */
-function prepareEntriesForBuild(
-  entries: readonly ParsedCheckerEntry[],
-  options?: BuildOptions,
-): readonly PreparedCheckerEntry[] {
-  return entries.map((entry) => ({
-    functionName: entry.functionName,
-    aliasName: entry.aliasName,
-    typeString: entry.typeString,
-    docType: entry.docType,
-    effectiveAst: effectiveAstForOptions(entry.ast, options),
-  }));
-}
-
-/** Apply generate-option AST rewrites (input type for asserts is unchanged). */
-function effectiveAstForOptions(
-  ast: TypeNode,
-  options?: BuildOptions,
-): TypeNode {
-  let result = ast;
-  if (options?.unsafeStringArrayKeys === true) {
-    result = unsafeStringArrayKeysInType(result);
-  }
-  if (options?.sealArrayShapes !== true) {
-    result = unsealArrayShapesInType(result);
-  }
-  return result;
-}
-
-function registerAliasCheckers(
-  entries: readonly PreparedCheckerEntry[],
-  registry: ReturnType<typeof createFunctionNameRegistry>,
-): Map<string, string> {
-  const aliasCheckerByName = new Map<string, string>();
-  for (const entry of entries) {
-    if (entry.aliasName !== null) {
-      aliasCheckerByName.set(entry.aliasName, entry.functionName);
-    }
-    registry.set(entry.effectiveAst, entry.functionName);
-  }
-  return aliasCheckerByName;
-}
-
-function addParsedEntries(
-  builder: Readonly<Builder>,
-  entries: readonly PreparedCheckerEntry[],
-  options?: BuildOptions,
-): Record<string, string> {
-  const docStringsByName: Record<string, string> = {};
-  for (const [i, entry] of entries.entries()) {
-    try {
-      builder.addEntry(entry.functionName, entry.effectiveAst);
-      docStringsByName[entry.functionName] = entry.docType;
-    } catch (err) {
-      throw wrapBuildEntryError(err, i, entry, options);
+function collectFailedAliasNames(
+  failures: readonly EntryFailure[],
+  failuresByIndex: Map<number, EntryFailure>,
+): Set<string> {
+  const names = new Set<string>();
+  for (const failure of failures) {
+    failuresByIndex.set(failure.index, failure);
+    if (failure.aliasName !== null) {
+      names.add(failure.aliasName);
     }
   }
-  return docStringsByName;
+  return names;
 }
 
-function wrapBuildEntryError(
-  err: unknown,
-  index: number,
-  entry: PreparedCheckerEntry,
-  options?: BuildOptions,
-): GenerationError {
-  const message = err instanceof Error ? err.message : String(err);
-  const typeDescription =
-    err instanceof GenerationError ? err.typeDescription : undefined;
-  const cause = err instanceof Error ? err : undefined;
-  return new GenerationError(message, typeDescription, {
-    expressionIndex: index,
-    segmentSource:
-      options?.segmentSources?.[index] ??
-      entry.typeString ??
-      (err instanceof GenerationError ? err.segmentSource : undefined),
-  }, cause);
+function emptyBuildResult(
+  failuresByIndex: ReadonlyMap<number, EntryFailure>,
+): BuildResult {
+  return {
+    ir: { programs: {}, order: [], entries: [] },
+    typesByName: {},
+    docStringsByName: {},
+    phpstanTypeAliases: [],
+    failures: sortedFailures(failuresByIndex),
+  };
 }
 
-function phpstanAliasesFromEntries(
-  entries: readonly ParsedCheckerEntry[],
-): PhpstanTypeAlias[] {
-  return entries
-    .filter(
-      (entry): entry is ParsedCheckerEntry & { readonly aliasName: string } =>
-        entry.aliasName !== null,
-    )
-    .map((entry) => ({
-      name: entry.aliasName,
-      // Re-parse typeString so resolveAliases cannot substitute the emitted body.
-      typeString: formatTypeForPhpstanDoc(parseType(entry.typeString)),
-    }));
+function sortedFailures(
+  failuresByIndex: ReadonlyMap<number, EntryFailure>,
+): readonly EntryFailure[] {
+  return [...failuresByIndex.values()].toSorted((a, b) => a.index - b.index);
 }
 
 /** Build one combined IR for multiple root types (shared helpers; used by unit tests). */
@@ -208,18 +146,24 @@ export function buildMany(
       const typeDescription =
         err instanceof GenerationError ? err.typeDescription : undefined;
       const cause = err instanceof Error ? err : undefined;
-      throw new GenerationError(message, typeDescription, {
-        expressionIndex: i,
-        segmentSource:
-          options?.segmentSources?.[i] ??
-          (err instanceof GenerationError ? err.segmentSource : undefined),
-      }, cause);
+      throw new GenerationError(
+        message,
+        typeDescription,
+        {
+          expressionIndex: i,
+          segmentSource:
+            options?.segmentSources?.[i] ??
+            (err instanceof GenerationError ? err.segmentSource : undefined),
+        },
+        cause,
+      );
     }
   }
   return {
     ir: builder.build(),
     typesByName: builder.getTypesByName(),
     docStringsByName,
+    failures: [],
   };
 }
 
@@ -231,6 +175,10 @@ export function renderChecker(
   ir: CheckerIR,
   input: RenderCheckerInput,
 ): string {
+  if (ir.entries.length === 0 && ir.order.length === 0) {
+    return '';
+  }
+
   const docsByName: Record<string, string> = {};
   for (const [name, type] of Object.entries(input.typesByName)) {
     docsByName[name] =

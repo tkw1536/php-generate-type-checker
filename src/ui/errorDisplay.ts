@@ -1,7 +1,9 @@
 import {
+  describeError,
   posToLineCol,
   type PositionedError,
 } from '../describeError.ts';
+import type { EntryFailure } from '../generator/pipeline.entries.ts';
 
 export function renderErrorHtml(error: PositionedError, sourceText: string): string {
   const snippetSource = error.segmentSource ?? sourceText;
@@ -145,4 +147,18 @@ function escapeHtml(text: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+/** Render a stacked list of full error displays. */
+export function renderErrorsHtml(
+  failures: readonly EntryFailure[],
+  sourceText: string,
+): string {
+  const blocks = failures.map((failure) =>
+    renderErrorHtml(describeError(failure.error), sourceText),
+  );
+  if (blocks.length === 1) {
+    return blocks[0];
+  }
+  return `<div class="error-display-list">${blocks.join('')}</div>`;
 }

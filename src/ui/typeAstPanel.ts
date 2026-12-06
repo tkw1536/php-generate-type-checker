@@ -7,174 +7,20 @@ import type { TypeNode } from '../parser/ast.ts';
 import type { ParsedCheckerEntry } from '../parser/parseInput.ts';
 import { describeError } from '../describeError.ts';
 import { renderErrorHtml } from './errorDisplay.ts';
+import { setJsonTreeExpanded } from './jsonTreeExpand.ts';
+import { renderExamplesDetail } from './typeAstExamples.ts';
 import {
-  applyExpansionState,
-  collectExpansionState,
-  setJsonTreeExpanded,
-} from './jsonTreeExpand.ts';
-import { renderJsonTree } from './jsonTreeView.ts';
-import {
-  astHasExampleValues,
-  renderExamplesDetail,
-} from './typeAstExamples.ts';
-
-/** Selectable leaf under a parsed type group. */
-export type TypeAstLeaf = 'source' | 'ast' | 'examples';
-
-export type TypeAstSelection = {
-  readonly entryIndex: number;
-  readonly leaf: TypeAstLeaf;
-};
-
-/** Source / AST always; Examples when any examples or counterexamples exist. */
-function leavesForEntry(examplesAst: TypeNode): readonly TypeAstLeaf[] {
-  if (!astHasExampleValues(examplesAst)) {
-    return ['source', 'ast'];
-  }
-  return ['source', 'ast', 'examples'];
-}
+  leavesForEntry,
+  renderAstDetail,
+  renderDetailHeader,
+  renderSourceDetail,
+  renderTypeList,
+  type TypeAstSelection,
+} from './typeAstPanelDom.ts';
 
 /** List label: alias name when present, otherwise the source type string. */
 export function typeListLabel(entry: ParsedCheckerEntry): string {
   return entry.aliasName ?? entry.typeString;
-}
-
-function leafLabel(leaf: TypeAstLeaf): string {
-  switch (leaf) {
-    case 'source':
-      return 'Source';
-    case 'ast':
-      return 'AST';
-    case 'examples':
-      return 'Examples';
-    default:
-      throw new Error('never reached');
-  }
-}
-
-function selectionEquals(a: TypeAstSelection, b: TypeAstSelection): boolean {
-  return a.entryIndex === b.entryIndex && a.leaf === b.leaf;
-}
-
-function appendCollapseSpacer(row: HTMLElement): void {
-  const spacer = document.createElement('span');
-  spacer.className = 'type-ast-collapse-spacer';
-  spacer.setAttribute('aria-hidden', 'true');
-  row.append(spacer);
-}
-
-function appendLeafButton(
-  row: HTMLElement,
-  leaf: TypeAstLeaf,
-  selected: TypeAstSelection,
-  entryIndex: number,
-  onSelect: (selection: TypeAstSelection) => void,
-): void {
-  const item = document.createElement('button');
-  item.type = 'button';
-  item.className = 'type-ast-item type-ast-item--nested';
-  item.setAttribute('role', 'option');
-  const selection: TypeAstSelection = { entryIndex, leaf };
-  const active = selectionEquals(selection, selected);
-  item.classList.toggle('active', active);
-  item.setAttribute('aria-selected', active ? 'true' : 'false');
-  item.tabIndex = active ? 0 : -1;
-  item.textContent = leafLabel(leaf);
-  item.addEventListener('click', () => {
-    onSelect(selection);
-  });
-  row.append(item);
-}
-
-function renderTypeList(
-  entries: readonly ParsedCheckerEntry[],
-  examplesAsts: readonly TypeNode[],
-  selected: TypeAstSelection,
-  onSelect: (selection: TypeAstSelection) => void,
-): HTMLElement {
-  const root = document.createElement('div');
-  root.className = 'type-ast-list';
-  root.setAttribute('role', 'listbox');
-  root.setAttribute('aria-label', 'Parsed types');
-
-  for (const [entryIndex, entry] of entries.entries()) {
-    const heading = document.createElement('div');
-    heading.className = 'type-ast-group';
-    heading.textContent = typeListLabel(entry);
-    root.append(heading);
-
-    for (const leaf of leavesForEntry(examplesAsts[entryIndex])) {
-      const row = document.createElement('div');
-      row.className = 'type-ast-item-row type-ast-item-row--nested';
-      appendCollapseSpacer(row);
-      appendLeafButton(row, leaf, selected, entryIndex, onSelect);
-      root.append(row);
-    }
-  }
-  return root;
-}
-
-function renderDetailHeader(
-  entry: ParsedCheckerEntry,
-  leaf: TypeAstLeaf,
-): HTMLElement {
-  const wrap = document.createElement('div');
-  const meta = document.createElement('div');
-  meta.className = 'type-ast-meta';
-  meta.textContent = typeListLabel(entry);
-
-  const titleRow = document.createElement('div');
-  titleRow.className = 'type-ast-title';
-  const title = document.createElement('span');
-  title.className = 'type-ast-title-text';
-  title.textContent = leafLabel(leaf);
-  titleRow.append(title);
-
-  wrap.append(meta, titleRow);
-  return wrap;
-}
-
-function appendSourceField(
-  parent: HTMLElement,
-  label: string,
-  value: string,
-): void {
-  const line = document.createElement('div');
-  line.className = 'type-ast-source-line';
-  const labelEl = document.createElement('span');
-  labelEl.className = 'type-ast-source-label';
-  labelEl.textContent = label;
-  const valueEl = document.createElement('code');
-  valueEl.className = 'type-ast-source-value';
-  valueEl.textContent = value;
-  line.append(labelEl, valueEl);
-  parent.append(line);
-}
-
-function renderSourceDetail(entry: ParsedCheckerEntry): HTMLElement {
-  const body = document.createElement('div');
-  body.className = 'type-ast-source';
-  body.id = 'type-output';
-  body.setAttribute('aria-label', 'Parsed type source');
-  appendSourceField(body, 'Alias', entry.aliasName ?? '(none)');
-  appendSourceField(body, 'Type string', entry.typeString);
-  return body;
-}
-
-function renderAstDetail(
-  entry: ParsedCheckerEntry,
-  previousTree: HTMLElement | null,
-): HTMLElement {
-  const pre = document.createElement('pre');
-  pre.className = 'output-pre type-ast-json';
-  pre.id = 'type-output';
-  pre.setAttribute('aria-label', 'Parsed type AST JSON');
-  const tree = renderJsonTree(entry.ast);
-  if (previousTree !== null) {
-    applyExpansionState(tree, collectExpansionState(previousTree));
-  }
-  pre.append(tree);
-  return pre;
 }
 
 /** Split list + detail for parsed checker entries (Type tab). */
@@ -184,22 +30,24 @@ export class TypeAstPanel {
   rawText = '';
   private entries: readonly ParsedCheckerEntry[] = [];
   /** Sibling aliases inlined for Examples only (Source / AST stay raw). */
-  private examplesAsts: readonly TypeNode[] = [];
+  private examplesAsts: readonly (TypeNode | null)[] = [];
+  private sourceText = '';
   private selected: TypeAstSelection = { entryIndex: 0, leaf: 'source' };
 
   constructor(bodyEl: HTMLElement) {
     this.bodyEl = bodyEl;
   }
 
-  setEntries(entries: readonly ParsedCheckerEntry[]): void {
+  setEntries(
+    entries: readonly ParsedCheckerEntry[],
+    sourceText = '',
+  ): void {
     this.bodyEl.classList.remove('panel-body--error');
     this.entries = entries;
+    this.sourceText = sourceText;
     this.examplesAsts = astsWithAliasesInlined(entries);
     if (entries.length === 0) {
-      this.rawText = '';
-      this.selected = { entryIndex: 0, leaf: 'source' };
-      this.bodyEl.innerHTML =
-        '<p class="type-ast-empty">No parsed types for this input.</p>';
+      this.setEmpty('No parsed types for this input.');
       return;
     }
     if (this.selected.entryIndex >= entries.length) {
@@ -208,14 +56,17 @@ export class TypeAstPanel {
     this.render();
   }
 
-  setError(err: unknown, sourceText: string): void {
-    const described = describeError(err);
-    this.rawText = described.message;
+  setEmpty(message: string): void {
+    this.rawText = '';
     this.entries = [];
     this.examplesAsts = [];
+    this.sourceText = '';
     this.selected = { entryIndex: 0, leaf: 'source' };
-    this.bodyEl.classList.add('panel-body--error');
-    this.bodyEl.innerHTML = renderErrorHtml(described, sourceText);
+    this.bodyEl.classList.remove('panel-body--error');
+    const p = document.createElement('p');
+    p.className = 'type-ast-empty';
+    p.textContent = message;
+    this.bodyEl.replaceChildren(p);
   }
 
   /** Re-render while keeping selection and AST expand state. */
@@ -241,11 +92,10 @@ export class TypeAstPanel {
       this.selected = { entryIndex: 0, leaf: 'source' };
       return;
     }
-    const examplesAst = this.examplesAsts[this.selected.entryIndex];
-    if (
-      this.selected.leaf === 'examples' &&
-      (examplesAst === undefined || !astHasExampleValues(examplesAst))
-    ) {
+    const entry = this.entries[this.selected.entryIndex];
+    const examplesAst = this.examplesAsts[this.selected.entryIndex] ?? null;
+    const allowed = leavesForEntry(entry, examplesAst);
+    if (!allowed.includes(this.selected.leaf)) {
       this.selected = {
         entryIndex: this.selected.entryIndex,
         leaf: 'source',
@@ -267,25 +117,14 @@ export class TypeAstPanel {
     root.className = 'type-ast';
     const detail = document.createElement('div');
     detail.className = 'type-ast-detail';
-    detail.append(renderDetailHeader(entry, this.selected.leaf));
-    if (this.selected.leaf === 'source') {
-      this.rawText = formatTypeAstSourceJson(entry);
-      detail.append(renderSourceDetail(entry));
-    } else if (this.selected.leaf === 'ast') {
-      this.rawText = formatTypeAstAstJson(entry);
-      detail.append(renderAstDetail(entry, previousTree));
-    } else {
-      const examples = renderExamplesDetail(
-        this.examplesAsts[this.selected.entryIndex],
-      );
-      this.rawText = examples.copyText;
-      detail.append(examples.el);
-    }
+    detail.append(renderDetailHeader(typeListLabel(entry), this.selected.leaf));
+    this.appendSelectedDetail(detail, entry, previousTree);
     root.append(
       renderTypeList(
         this.entries,
         this.examplesAsts,
         this.selected,
+        typeListLabel,
         (selection) => {
           this.selected = selection;
           this.render();
@@ -294,5 +133,37 @@ export class TypeAstPanel {
       detail,
     );
     this.bodyEl.replaceChildren(root);
+  }
+
+  private appendSelectedDetail(
+    detail: HTMLElement,
+    entry: ParsedCheckerEntry,
+    previousTree: HTMLElement | null,
+  ): void {
+    if (this.selected.leaf === 'source') {
+      this.rawText = formatTypeAstSourceJson(entry);
+      detail.append(renderSourceDetail(entry));
+      return;
+    }
+    if (this.selected.leaf === 'error' && !entry.ok) {
+      const described = describeError(entry.error);
+      this.rawText = described.message;
+      const wrap = document.createElement('div');
+      wrap.id = 'type-output';
+      wrap.innerHTML = renderErrorHtml(described, this.sourceText);
+      detail.append(wrap);
+      return;
+    }
+    if (this.selected.leaf === 'ast' && entry.ok) {
+      this.rawText = formatTypeAstAstJson(entry);
+      detail.append(renderAstDetail(entry, previousTree));
+      return;
+    }
+    const examplesAst = this.examplesAsts[this.selected.entryIndex];
+    if (examplesAst !== null && examplesAst !== undefined) {
+      const examples = renderExamplesDetail(examplesAst);
+      this.rawText = examples.copyText;
+      detail.append(examples.el);
+    }
   }
 }

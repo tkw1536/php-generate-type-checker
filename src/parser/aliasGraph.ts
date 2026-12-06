@@ -20,60 +20,155 @@ export type AliasGraphDef = {
   readonly typeStart?: number;
 };
 
-export function validateAliasGraph(defs: readonly AliasGraphDef[]): void {
-  const aliasNames = new Set(defs.map((def) => def.name));
+/**
+ * Find per-alias cycle errors and transitive dependency failures without aborting unrelated aliases.
+ */
+export function findAliasGraphErrors(
+  defs: readonly AliasGraphDef[],
+  initialFailedNames: ReadonlySet<string> = new Set(),
+): ReadonlyMap<string, TypeAliasResolveError> {
+  const { graph, typeStartByName } = buildAliasDependencyGraph(
+    defs,
+    initialFailedNames,
+  );
+  const errors = new Map<string, TypeAliasResolveError>();
+  for (const def of defs) {
+    if (canReachSelf(def.name, graph)) {
+      errors.set(
+        def.name,
+        new TypeAliasResolveError(
+          `Circular @phpstan-type reference involving "${def.name}"`,
+          def.name,
+          typeStartByName.get(def.name),
+        ),
+      );
+    }
+  }
+  propagateAliasGraphFailures(
+    defs,
+    graph,
+    typeStartByName,
+    initialFailedNames,
+    errors,
+  );
+  return errors;
+}
+
+function buildAliasDependencyGraph(
+  defs: readonly AliasGraphDef[],
+  initialFailedNames: ReadonlySet<string>,
+): {
+  readonly graph: Map<string, Set<string>>;
+  readonly typeStartByName: Map<string, number>;
+} {
+  const allNames = new Set<string>(initialFailedNames);
   const graph = new Map<string, Set<string>>();
   const typeStartByName = new Map<string, number>();
-
   for (const def of defs) {
-    graph.set(def.name, collectNamedAliasReferences(def.ast, aliasNames));
+    allNames.add(def.name);
     if (def.typeStart !== undefined) {
       typeStartByName.set(def.name, def.typeStart);
     }
   }
+  for (const def of defs) {
+    graph.set(def.name, collectNamedAliasReferences(def.ast, allNames));
+  }
+  return { graph, typeStartByName };
+}
 
-  for (const name of aliasNames) {
-    detectCycle(name, graph, typeStartByName, new Set(), new Set());
+function propagateAliasGraphFailures(
+  defs: readonly AliasGraphDef[],
+  graph: ReadonlyMap<string, ReadonlySet<string>>,
+  typeStartByName: ReadonlyMap<string, number>,
+  initialFailedNames: ReadonlySet<string>,
+  errors: Map<string, TypeAliasResolveError>,
+): void {
+  const failedNames = new Set<string>(initialFailedNames);
+  for (const name of errors.keys()) {
+    failedNames.add(name);
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const def of defs) {
+      if (errors.has(def.name)) {
+        continue;
+      }
+      const failedDep = firstFailedRef(graph.get(def.name), failedNames);
+      if (failedDep !== null) {
+        errors.set(
+          def.name,
+          new TypeAliasResolveError(
+            `Depends on failed @phpstan-type alias "${failedDep}"`,
+            def.name,
+            typeStartByName.get(def.name),
+          ),
+        );
+        failedNames.add(def.name);
+        changed = true;
+      }
+    }
   }
 }
 
-function detectCycle(
-  name: string,
-  graph: Map<string, Set<string>>,
-  typeStartByName: ReadonlyMap<string, number>,
-  visiting: Set<string>,
-  visited: Set<string>,
-): void {
-  if (visited.has(name)) {
-    return;
+/** Return the first bare reference to any name in {@link failedAliasNames}, or null. */
+export function findFirstFailedAliasRef(
+  ast: TypeNode,
+  failedAliasNames: ReadonlySet<string>,
+): string | null {
+  if (failedAliasNames.size === 0) {
+    return null;
   }
-  if (visiting.has(name)) {
-    throw new TypeAliasResolveError(
-      `Circular @phpstan-type reference involving "${name}"`,
-      name,
-      typeStartByName.get(name),
-    );
+  const refs = collectNamedAliasReferences(ast, failedAliasNames);
+  for (const ref of refs) {
+    return ref;
   }
+  return null;
+}
 
-  visiting.add(name);
-  for (const dep of graph.get(name) ?? []) {
-    if (visiting.has(dep)) {
-      // Call site: `dep` is referenced from `name`'s type body.
-      throw new TypeAliasResolveError(
-        `Circular @phpstan-type reference involving "${dep}"`,
-        dep,
-        typeStartByName.get(name),
-      );
-    }
-    detectCycle(dep, graph, typeStartByName, visiting, visited);
+function firstFailedRef(
+  deps: ReadonlySet<string> | undefined,
+  failedNames: ReadonlySet<string>,
+): string | null {
+  if (deps === undefined) {
+    return null;
   }
-  visiting.delete(name);
-  visited.add(name);
+  for (const dep of deps) {
+    if (failedNames.has(dep)) {
+      return dep;
+    }
+  }
+  return null;
+}
+
+function canReachSelf(
+  start: string,
+  graph: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  const visited = new Set<string>();
+  const stack = [...(graph.get(start) ?? [])];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current === start) {
+      return true;
+    }
+    if (visited.has(current)) {
+      continue;
+    }
+    visited.add(current);
+    const next = graph.get(current);
+    if (next !== undefined) {
+      for (const dep of next) {
+        stack.push(dep);
+      }
+    }
+  }
+  return false;
 }
 
 export function collectNamedAliasReferences(
   node: TypeNode,
-  aliasNames: Set<string>,
+  aliasNames: ReadonlySet<string>,
 ): Set<string> {
   const out = new Set<string>();
   walkNamedAliasReferences(node, aliasNames, out);
@@ -82,7 +177,7 @@ export function collectNamedAliasReferences(
 
 function walkNamedAliasReferences(
   node: TypeNode,
-  aliasNames: Set<string>,
+  aliasNames: ReadonlySet<string>,
   out: Set<string>,
 ): void {
   if (node.kind === 'named' && isBareAliasReference(node.name, aliasNames)) {
@@ -131,7 +226,7 @@ function walkNamedAliasReferences(
 
 function walkShapeRestAliasReferences(
   node: Extract<TypeNode, { kind: 'shape' }>,
-  aliasNames: Set<string>,
+  aliasNames: ReadonlySet<string>,
   out: Set<string>,
 ): void {
   if (node.rest === undefined) {
@@ -154,7 +249,7 @@ function walkShapeRestAliasReferences(
 
 export function isBareAliasReference(
   name: string,
-  aliasNames: Set<string> | Map<string, TypeNode>,
+  aliasNames: ReadonlySet<string> | ReadonlyMap<string, TypeNode>,
 ): boolean {
   return !name.includes('\\') && aliasNames.has(name);
 }

@@ -47,6 +47,9 @@ function packEntriesOrThrow(
   const asts = astsWithAliasesInlined(entries);
   const packed: string[] = [];
   for (const ast of asts) {
+    if (ast === null) {
+      continue;
+    }
     const body = packExamplesPhp(ast, { requireClass });
     if (body !== null && body !== '') {
       packed.push(body);

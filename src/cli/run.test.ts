@@ -9,7 +9,27 @@ describe('runCli generate', () => {
   it('prints PHP matching generateChecker for the same options', () => {
     const source = 'array{foo: int}';
     const args = parseCliArgs([source]);
-    expect(runCli(source, args)).toBe(generateChecker(source));
+    const res = runCli(source, args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stderr).toBe('');
+    expect(res.stdout).toBe(generateChecker(source));
+  });
+
+  it('prints valid PHP on STDOUT, errors on STDERR, and exits 1 on partial failure', () => {
+    const source = `/**
+ * @phpstan-type Good int
+ * @phpstan-type Bad callable(int): void
+ * @phpstan-type UsesBad array{cb: Bad}
+ */`;
+    const args = parseCliArgs([]);
+    const res = runCli(source, args);
+    expect(res.exitCode).toBe(1);
+    expect(res.stdout).toContain('function isGood(mixed $value): bool');
+    expect(res.stdout).not.toContain('isBad');
+    expect(res.stdout).not.toContain('isUsesBad');
+    expect(res.stdout).not.toContain('// Skipped');
+    expect(res.stderr).toContain('callable');
+    expect(res.stderr).toContain('Bad');
   });
 });
 
@@ -18,7 +38,10 @@ describe('runCli --type', () => {
     const source = 'int|string';
     const args = parseCliArgs(['--type', source]);
     const entries = parseCheckerInput(source);
-    expect(runCli(source, args)).toBe(formatTypeAstJson(entries));
+    const res = runCli(source, args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stderr).toBe('');
+    expect(res.stdout).toBe(formatTypeAstJson(entries));
   });
 
   it('honors --resolve-aliases for --type output', () => {
@@ -28,32 +51,38 @@ describe('runCli --type', () => {
  */`;
     const withResolve = parseCliArgs(['--type', '--resolve-aliases']);
     const without = parseCliArgs(['--type']);
-    expect(runCli(source, withResolve)).not.toBe(runCli(source, without));
+    expect(runCli(source, withResolve).stdout).not.toBe(
+      runCli(source, without).stdout,
+    );
   });
 });
 
 describe('runCli --trace', () => {
   it('prints an empty trace JSON array when optimize is off', () => {
     const args = parseCliArgs(['--no-optimize', '--trace', 'int']);
-    expect(runCli('int', args)).toBe('[]');
+    const res = runCli('int', args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout).toBe('[]');
   });
 
   it('prints a non-empty trace JSON array when optimize is on', () => {
     const args = parseCliArgs(['--trace', 'int']);
-    const json = runCli('int', args);
-    expect(json.startsWith('[')).toBe(true);
-    expect(json.length).toBeGreaterThan(2);
+    const res = runCli('int', args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout.startsWith('[')).toBe(true);
+    expect(res.stdout.length).toBeGreaterThan(2);
   });
 });
 
 describe('runCli --examples', () => {
   it('prints an examples harness for --examples', () => {
     const args = parseCliArgs(['--examples', 'int']);
-    const out = runCli('int', args);
-    expect(out).toContain(
+    const res = runCli('int', args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout).toContain(
       "function example(mixed $value): bool { die('example'); }",
     );
-    expect(out).toContain('\\PHPStan\\dumpType(example(0));');
+    expect(res.stdout).toContain('\\PHPStan\\dumpType(example(0));');
   });
 
   it('inlines sibling aliases for --examples without --resolve-aliases', () => {
@@ -62,11 +91,12 @@ describe('runCli --examples', () => {
  * @phpstan-type PostListResponse array{posts: list<PostSummary>}
  */`;
     const args = parseCliArgs(['--examples']);
-    const out = runCli(source, args);
-    expect(out).toContain('function example1(');
-    expect(out).toContain(
+    const res = runCli(source, args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout).toContain('function example1(');
+    expect(res.stdout).toContain(
       'array{posts: list<array{id: positive-int, title: string}>}',
     );
-    expect(out).toContain("dumpType(example1(['posts' =>");
+    expect(res.stdout).toContain("dumpType(example1(['posts' =>");
   });
 });

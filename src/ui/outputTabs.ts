@@ -7,10 +7,15 @@ import {
   type OutputTabId,
 } from './outputPanel.ts';
 
+let autoSwitchedToErrors = false;
+
 export function activateOutputTab(
   tabId: OutputTabId,
-  options?: { readonly focus?: boolean },
+  options?: { readonly focus?: boolean; readonly auto?: boolean },
 ): void {
+  if (options?.auto !== true) {
+    autoSwitchedToErrors = false;
+  }
   const tabButtons = document.querySelectorAll<HTMLButtonElement>(
     '.output-tab[data-output-tab]',
   );
@@ -39,6 +44,58 @@ export function activateOutputTab(
 
   syncOutputFooter(tabId);
   syncCopyButton();
+}
+
+/** Update the toolbar error status pill and subtle dot on the Errors tab. */
+export function syncOutputErrorStatus(errorCount: number): void {
+  const hasError = errorCount > 0;
+  const label = errorCount === 1 ? '1 error' : `${errorCount} errors`;
+
+  const errorsTab = document.querySelector<HTMLButtonElement>(
+    '#output-tab-errors',
+  );
+  if (errorsTab !== null) {
+    errorsTab.classList.toggle('output-tab--has-error', hasError);
+    if (hasError) {
+      errorsTab.dataset.errorCount = String(errorCount);
+      errorsTab.title = label;
+    } else {
+      delete errorsTab.dataset.errorCount;
+      errorsTab.removeAttribute('title');
+    }
+  }
+
+  const statusBtn = document.querySelector<HTMLButtonElement>(
+    '#output-error-status',
+  );
+  if (statusBtn !== null) {
+    statusBtn.hidden = !hasError;
+    statusBtn.textContent = hasError ? `! ${label}` : '';
+    if (hasError) {
+      statusBtn.setAttribute('aria-label', `${label} — view Errors tab`);
+    } else {
+      statusBtn.removeAttribute('aria-label');
+    }
+  }
+}
+
+/** Auto-switch to Errors from PHP/Trace when no PHP was generated, and restore to PHP once errors clear. */
+export function syncOutputTabAfterGenerate(
+  hasPhp: boolean,
+  hasErrors: boolean,
+): void {
+  const active = getActiveOutputTab();
+  if (!hasPhp && hasErrors) {
+    if (active === 'php' || active === 'optimize-trace') {
+      autoSwitchedToErrors = true;
+      activateOutputTab('errors', { auto: true });
+    }
+    return;
+  }
+  if (!hasErrors && autoSwitchedToErrors && active === 'errors') {
+    autoSwitchedToErrors = false;
+    activateOutputTab('php', { auto: true });
+  }
 }
 
 function syncOutputFooter(tabId: OutputTabId): void {
@@ -83,6 +140,14 @@ export function setupOutputTabs(): void {
     handleOutputTabKeydown(event, tabButtons);
   });
 
+  const statusBtn = document.querySelector<HTMLButtonElement>(
+    '#output-error-status',
+  );
+  statusBtn?.addEventListener('click', () => {
+    activateOutputTab('errors');
+  });
+
+  autoSwitchedToErrors = false;
   activateOutputTab(getActiveOutputTab());
 }
 

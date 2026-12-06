@@ -79,11 +79,23 @@ const FORWARD_REF_DOCBLOCK = `/**
  * @phpstan-type Inner int
  */`;
 
+function expectOkEntry(
+  defs: readonly ParsedCheckerEntry[],
+  name: string,
+): Extract<ParsedCheckerEntry, { readonly ok: true }> {
+  const entry = defs.find((d) => d.aliasName === name);
+  expect(entry?.ok).toBe(true);
+  if (entry === undefined || !entry.ok) {
+    throw new Error(`Expected valid alias ${name}`);
+  }
+  return entry;
+}
+
 function keepsForwardAliasReferencesAsNamed(): void {
   const defs = parseCheckerInput(FORWARD_REF_DOCBLOCK);
   expect(defs).toHaveLength(2);
   expect(hasPhpstanTypeAliases(defs)).toBe(true);
-  const outer = defs.find((d) => d.aliasName === 'Outer')!;
+  const outer = expectOkEntry(defs, 'Outer');
   expect(namedAliasReferences(outer.ast, aliasNames(defs))).toEqual(['Inner']);
   expect(outer.ast).toEqual(parseType('array{inner: Inner}'));
 }
@@ -92,14 +104,14 @@ function inlinesAliasCrossReferencesWhenResolveAliases(): void {
   const defs = parseCheckerInput(FORWARD_REF_DOCBLOCK, {
     resolveAliases: true,
   });
-  const outer = defs.find((d) => d.aliasName === 'Outer')!;
+  const outer = expectOkEntry(defs, 'Outer');
   expect(namedAliasReferences(outer.ast, aliasNames(defs))).toEqual([]);
   expect(outer.ast).toEqual(parseType('array{inner: int}'));
 }
 
 function keepsPostListCrossReferencesAsNamed(): void {
   const defs = parseCheckerInput(POST_LIST_DOCBLOCK);
-  const response = defs.find((d) => d.aliasName === 'PostListResponse')!;
+  const response = expectOkEntry(defs, 'PostListResponse');
   expect(namedAliasReferences(response.ast, aliasNames(defs))).toEqual([
     'PaginationMeta',
     'PostSummary',
@@ -115,7 +127,7 @@ function keepsPostListCrossReferencesAsNamed(): void {
 
 function keepsAnnotationAliasReferencesAsNamed(): void {
   const defs = parseCheckerInput(ANNOTATION_DOCBLOCK);
-  const input = defs.find((d) => d.aliasName === 'AnnotationInput')!;
+  const input = expectOkEntry(defs, 'AnnotationInput');
   expect(namedAliasReferences(input.ast, aliasNames(defs))).toEqual([
     'AnnotationBody',
     'AnnotationTarget',
@@ -131,7 +143,7 @@ function keepsAnnotationAliasReferencesAsNamed(): void {
 
 function preservesRealClassNamesWithLeadingBackslash(): void {
   const defs = parseCheckerInput(ANNOTATION_DOCBLOCK);
-  const body = defs.find((d) => d.aliasName === 'AnnotationBody')!;
+  const body = expectOkEntry(defs, 'AnnotationBody');
   const intersection = expectIntersection(body.ast);
   expect(intersection.types[0]).toEqual({
     kind: 'named',
@@ -146,14 +158,38 @@ function preservesRealClassNamesWithLeadingBackslash(): void {
   });
 }
 
-function throwsOnCircularAliasReferences(): void {
+function expectFailedEntry(
+  entry: ParsedCheckerEntry,
+): Extract<ParsedCheckerEntry, { readonly ok: false }> {
+  expect(entry.ok).toBe(false);
+  if (entry.ok) {
+    throw new Error('expected failed entry');
+  }
+  return entry;
+}
+
+function recordsCircularAliasReferencesPerEntry(): void {
   const source = `/**
  * @phpstan-type A B
  * @phpstan-type B A
+ * @phpstan-type Good int
  */`;
-  // Cycle is found via B → A while A is visiting; call site is A's name in B's body.
-  const callSiteInB = source.indexOf('@phpstan-type B A') + '@phpstan-type B '.length;
-  expect(() => parseCheckerInput(source)).toThrow(
+  const defs = parseCheckerInput(source);
+  expect(defs).toHaveLength(3);
+  const first = expectFailedEntry(defs[0]);
+  const second = expectFailedEntry(defs[1]);
+  expect(defs[2].ok).toBe(true);
+  const callSiteInA =
+    source.indexOf('@phpstan-type A B') + '@phpstan-type A '.length;
+  const callSiteInB =
+    source.indexOf('@phpstan-type B A') + '@phpstan-type B '.length;
+  expect(first.error).toEqual(
+    expect.objectContaining({
+      name: 'TypeAliasResolveError',
+      pos: callSiteInA,
+    }),
+  );
+  expect(second.error).toEqual(
     expect.objectContaining({
       name: 'TypeAliasResolveError',
       pos: callSiteInB,
@@ -161,9 +197,12 @@ function throwsOnCircularAliasReferences(): void {
   );
 }
 
-function throwsOnSelfReferentialAliasAtReference(): void {
+function recordsSelfReferentialAliasAtReference(): void {
   const source = '/** @phpstan-type Referential Referential */';
-  expect(() => parseCheckerInput(source)).toThrow(
+  const defs = parseCheckerInput(source);
+  expect(defs).toHaveLength(1);
+  const failed = expectFailedEntry(defs[0]);
+  expect(failed.error).toEqual(
     expect.objectContaining({
       name: 'TypeAliasResolveError',
       pos: source.lastIndexOf('Referential'),
@@ -172,12 +211,14 @@ function throwsOnSelfReferentialAliasAtReference(): void {
 }
 
 function attributesParseErrorsToAliasIndex(): void {
-  expect(() =>
-    parseCheckerInput(`/**
+  const defs = parseCheckerInput(`/**
  * @phpstan-type Good int
  * @phpstan-type Bad array{
- */`),
-  ).toThrow(expect.objectContaining({ expressionIndex: 1 }));
+ */`);
+  expect(defs).toHaveLength(2);
+  expect(defs[0].ok).toBe(true);
+  const failed = expectFailedEntry(defs[1]);
+  expect(failed.error).toEqual(expect.objectContaining({ expressionIndex: 1 }));
 }
 
 describe('parseCheckerInput aliases', () => {
@@ -201,10 +242,13 @@ describe('parseCheckerInput aliases', () => {
     'preserves real class names with leading backslash',
     preservesRealClassNamesWithLeadingBackslash,
   );
-  it('throws on circular alias references', throwsOnCircularAliasReferences);
   it(
-    'throws on self-referential alias at the reference call site',
-    throwsOnSelfReferentialAliasAtReference,
+    'records circular alias references per entry without failing unrelated aliases',
+    recordsCircularAliasReferencesPerEntry,
+  );
+  it(
+    'records self-referential alias at the reference call site',
+    recordsSelfReferentialAliasAtReference,
   );
   it('attributes parse errors to alias index', attributesParseErrorsToAliasIndex);
 });

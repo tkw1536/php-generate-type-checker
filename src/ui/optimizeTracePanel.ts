@@ -1,6 +1,4 @@
 import type { TraceStep } from '../generator/optimizer/trace/types.ts';
-import { describeError } from '../describeError.ts';
-import { renderErrorHtml } from './errorDisplay.ts';
 import {
   isCollapsedByDefault,
   isEnvTraceRule,
@@ -137,17 +135,11 @@ export class OptimizeTracePanel {
     this.steps = steps;
     this.detailView = 'diff';
     if (!optimizeRan) {
-      this.rawText = '';
-      this.collapsed = new Set();
-      this.bodyEl.innerHTML =
-        '<p class="optimize-trace-empty">Optimize is off — no rewrite trace.</p>';
+      this.setEmpty('Optimize is off — no rewrite trace.');
       return;
     }
     if (steps.length === 0) {
-      this.rawText = '';
-      this.collapsed = new Set();
-      this.bodyEl.innerHTML =
-        '<p class="optimize-trace-empty">No rewrite applications for this input.</p>';
+      this.setEmpty('No rewrite applications for this input.');
       return;
     }
     const nodes = flattenTraceTree(steps);
@@ -158,13 +150,15 @@ export class OptimizeTracePanel {
     this.render();
   }
 
-  setError(err: unknown, sourceText: string): void {
-    const described = describeError(err);
-    this.rawText = described.message;
+  setEmpty(message: string): void {
+    this.rawText = '';
     this.steps = [];
     this.collapsed = new Set();
-    this.bodyEl.classList.add('panel-body--error');
-    this.bodyEl.innerHTML = renderErrorHtml(described, sourceText);
+    this.bodyEl.classList.remove('panel-body--error');
+    const p = document.createElement('p');
+    p.className = 'optimize-trace-empty';
+    p.textContent = message;
+    this.bodyEl.replaceChildren(p);
   }
 
   private toggleCollapsed(path: TracePath): void {

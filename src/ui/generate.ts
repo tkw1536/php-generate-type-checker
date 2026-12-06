@@ -1,8 +1,5 @@
 import { runGeneratePipeline } from '../generator/runPipeline.ts';
-import {
-  hasPhpstanTypeAliases,
-  parseCheckerInput,
-} from '../parser/parseInput.ts';
+import { hasPhpstanTypeAliases } from '../parser/parseInput.ts';
 import { TYPE_EXAMPLES } from './examples.ts';
 import { readFragmentFromLocation } from './fragmentState.ts';
 import {
@@ -16,77 +13,60 @@ import {
   wouldRunOptimizer,
 } from './generateControls.ts';
 import type { OutputPanelSet } from './outputPanel.ts';
+import {
+  syncOutputErrorStatus,
+  syncOutputTabAfterGenerate,
+} from './outputTabs.ts';
 
 export const INPUT_DEBOUNCE_MS = 250;
 
-type ParseOk = {
-  readonly ok: true;
-  readonly entries: ReturnType<typeof parseCheckerInput>;
-};
-type ParseFail = { readonly ok: false; readonly err: unknown };
-
-function tryParseEntries(typeString: string): ParseOk | ParseFail {
-  try {
-    return {
-      ok: true,
-      entries: parseCheckerInput(typeString, {
-        resolveAliases: getResolveAliases(),
-      }),
-    };
-  } catch (err) {
-    return { ok: false, err };
-  }
-}
-
-function publishParseError(
+function publishFatalError(
   panels: OutputPanelSet,
   err: unknown,
   typeString: string,
 ): void {
   syncDocblockOptions(false);
-  panels.type.setError(err, typeString);
-  panels.optimizeTrace.setError(err, typeString);
-  panels.php.setError(err, typeString);
-}
-
-/**
- * Map UI controls onto {@link runGeneratePipeline} and push results into panels.
- */
-function publishGenerateSuccess(
-  panels: OutputPanelSet,
-  typeString: string,
-): void {
-  const genOpts = getGenerateOptions();
-  const result = runGeneratePipeline(typeString, {
-    ...genOpts,
-    // UI Optimize checked ⇒ run optimizer (not prioritize readability).
-    prioritizeReadabilityOverCompactness: !wouldRunOptimizer(),
-    resolveAliases: getResolveAliases(),
-    emitPhpstanTypeAliases: getEmitPhpstanTypeAliases(),
-  });
-  panels.type.setEntries(result.entries);
-  panels.php.setSuccess(result.php);
-  panels.optimizeTrace.setTrace(result.steps, result.optimizeRan);
+  panels.errors.setFatalError(err, typeString);
+  panels.type.setEmpty('No parsed types — see the Errors tab.');
+  panels.optimizeTrace.setEmpty('No rewrite trace — see the Errors tab.');
+  panels.php.setEmpty('No PHP generated — see the Errors tab.');
+  syncOutputErrorStatus(1);
+  syncOutputTabAfterGenerate(false, true);
 }
 
 export function runGenerate(panels: OutputPanelSet): void {
   const typeString = getTypeInput();
-  const parsed = tryParseEntries(typeString);
-  if (!parsed.ok) {
-    publishParseError(panels, parsed.err, typeString);
+  let result;
+  try {
+    const genOpts = getGenerateOptions();
+    result = runGeneratePipeline(typeString, {
+      ...genOpts,
+      // UI Optimize checked ⇒ run optimizer (not prioritize readability).
+      prioritizeReadabilityOverCompactness: !wouldRunOptimizer(),
+      resolveAliases: getResolveAliases(),
+      emitPhpstanTypeAliases: getEmitPhpstanTypeAliases(),
+    });
+  } catch (err) {
+    publishFatalError(panels, err, typeString);
     return;
   }
 
-  syncDocblockOptions(hasPhpstanTypeAliases(parsed.entries));
+  syncDocblockOptions(hasPhpstanTypeAliases(result.entries));
+  panels.type.setEntries(result.entries, typeString);
 
-  try {
-    publishGenerateSuccess(panels, typeString);
-  } catch (err) {
-    // Type tab can still show a successful parse when codegen fails.
-    panels.type.setEntries(parsed.entries);
-    panels.optimizeTrace.setError(err, typeString);
-    panels.php.setError(err, typeString);
+  const errorCount = result.failures.length;
+  panels.errors.setErrors(result.failures, typeString);
+  syncOutputErrorStatus(errorCount);
+
+  const hasPhp = result.php !== '';
+  if (hasPhp) {
+    panels.php.setSuccess(result.php);
+    panels.optimizeTrace.setTrace(result.steps, result.optimizeRan);
+  } else {
+    panels.php.setEmpty('No PHP generated — see the Errors tab.');
+    panels.optimizeTrace.setEmpty('No rewrite trace — see the Errors tab.');
   }
+  syncOutputTabAfterGenerate(hasPhp, errorCount > 0);
 }
 
 const generatingIndicator =

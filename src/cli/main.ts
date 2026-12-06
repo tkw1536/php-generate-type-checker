@@ -4,11 +4,24 @@ import process from 'node:process';
 import { CliUsageError, formatHelp, parseCliArgs } from './args.ts';
 import { formatCliError } from './formatError.ts';
 import { readCliInput } from './input.ts';
-import { runCli } from './run.ts';
+import { runCli, type CliRunResult } from './run.ts';
 
 const EXIT_OK = 0;
 const EXIT_ERROR = 1;
 const EXIT_USAGE = 2;
+
+function writeCliResult(result: CliRunResult): number {
+  if (result.stdout !== '') {
+    process.stdout.write(result.stdout);
+    if (!result.stdout.endsWith('\n')) {
+      process.stdout.write('\n');
+    }
+  }
+  if (result.stderr !== '') {
+    process.stderr.write(result.stderr);
+  }
+  return result.exitCode;
+}
 
 /** CLI entry for `yarn cli` / package `bin`. */
 async function main(): Promise<number> {
@@ -42,12 +55,7 @@ async function main(): Promise<number> {
       process.stderr.write('Error: input is empty\n');
       return EXIT_ERROR;
     }
-    const output = runCli(source, args);
-    process.stdout.write(output);
-    if (!output.endsWith('\n')) {
-      process.stdout.write('\n');
-    }
-    return EXIT_OK;
+    return writeCliResult(runCli(source, args));
   } catch (err) {
     if (err instanceof CliUsageError) {
       process.stderr.write(`${err.message}\n\n${formatHelp(binName)}`);

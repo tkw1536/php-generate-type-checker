@@ -1,11 +1,21 @@
-import type { ParsedCheckerEntry } from '../parser/parseInput.ts';
+import { describeError, type PositionedError } from '../describeError.ts';
+import type {
+  ParsedCheckerEntry,
+  ParsedCheckerEntryOk,
+} from '../parser/parseInput.ts';
 
 /** One entry’s Type-tab / `--type` JSON object (inspection only — not a stable contract). */
-export type TypeAstEntryJson = {
-  readonly aliasName: string | null;
-  readonly typeString: string;
-  readonly ast: ParsedCheckerEntry['ast'];
-};
+export type TypeAstEntryJson =
+  | {
+      readonly aliasName: string | null;
+      readonly typeString: string;
+      readonly ast: ParsedCheckerEntryOk['ast'];
+    }
+  | {
+      readonly aliasName: string | null;
+      readonly typeString: string;
+      readonly error: PositionedError;
+    };
 
 /** Alias + type string only (Type tab Source leaf). */
 export type TypeAstSourceJson = {
@@ -17,6 +27,13 @@ export type TypeAstSourceJson = {
 export function typeAstEntryPayload(
   entry: ParsedCheckerEntry,
 ): TypeAstEntryJson {
+  if (!entry.ok) {
+    return {
+      aliasName: entry.aliasName,
+      typeString: entry.typeString,
+      error: describeError(entry.error),
+    };
+  }
   return {
     aliasName: entry.aliasName,
     typeString: entry.typeString,
@@ -40,7 +57,7 @@ export function formatTypeAstSourceJson(entry: ParsedCheckerEntry): string {
 }
 
 /** Pretty-printed JSON for the AST leaf (UI Copy). */
-export function formatTypeAstAstJson(entry: ParsedCheckerEntry): string {
+export function formatTypeAstAstJson(entry: ParsedCheckerEntryOk): string {
   return JSON.stringify(entry.ast, null, 2);
 }
 

@@ -178,8 +178,8 @@ async function movesFocusAcrossTabsWithKeyboard(): Promise<void> {
   await bootApp();
 
   const phpTab = document.querySelector<HTMLButtonElement>('#output-tab-php')!;
-  const typeTab = document.querySelector<HTMLButtonElement>(
-    '#output-tab-type',
+  const errorsTab = document.querySelector<HTMLButtonElement>(
+    '#output-tab-errors',
   )!;
   phpTab.focus();
 
@@ -191,9 +191,9 @@ async function movesFocusAcrossTabsWithKeyboard(): Promise<void> {
       cancelable: true,
     }),
   );
-  expect(document.activeElement).toBe(typeTab);
+  expect(document.activeElement).toBe(errorsTab);
 
-  typeTab.dispatchEvent(
+  errorsTab.dispatchEvent(
     new KeyboardEvent('keydown', {
       key: 'Enter',
       bubbles: true,
@@ -201,9 +201,9 @@ async function movesFocusAcrossTabsWithKeyboard(): Promise<void> {
     }),
   );
 
-  expect(typeTab.getAttribute('aria-selected')).toBe('true');
+  expect(errorsTab.getAttribute('aria-selected')).toBe('true');
   expect(
-    document.querySelector<HTMLElement>('#output-panel-type')!.hidden,
+    document.querySelector<HTMLElement>('#output-panel-errors')!.hidden,
   ).toBe(false);
 }
 

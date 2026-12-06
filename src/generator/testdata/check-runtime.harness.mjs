@@ -11,8 +11,7 @@ import {
   counterexampleExpressions,
   exampleExpressions,
 } from '../../examples/pack.ts';
-import { parseCheckerInput } from '../../parser/parseInput.ts';
-import { generateChecker } from '../index.ts';
+import { runGeneratePipeline } from '../runPipeline.ts';
 
 /** @typedef {import('./check-runtime.cases.mjs').RuntimeCase} RuntimeCase */
 
@@ -94,16 +93,20 @@ export function namespaceIdForRuntimeCase(item) {
 
 /**
  * @param {RuntimeCase} item
+ * @param {readonly import('../../parser/parseInput.ts').ParsedCheckerEntry[]} entries
+ * @param {ReadonlySet<number>} failedIndices
  * @returns {EntryChecks[]}
  */
-function collectChecks(item) {
+function collectChecks(item, entries, failedIndices) {
   /** @type {EntryChecks[]} */
   const checks = [];
-  const entries = parseCheckerInput(item.input);
   const asts = astsWithAliasesInlined(entries);
   for (const [index, entry] of entries.entries()) {
+    if (!entry.ok || failedIndices.has(index)) {
+      continue;
+    }
     const ast = asts[index];
-    if (unresolvedNamedTypes(ast, item.requireClass).length > 0) {
+    if (ast === null || unresolvedNamedTypes(ast, item.requireClass).length > 0) {
       continue;
     }
     const examples = exampleExpressions(ast);
@@ -178,17 +181,21 @@ export function tryBuildCaseFragment(item) {
     return null;
   }
 
-  const checks = collectChecks(item);
-  if (checks.length === 0) {
-    return null;
-  }
-
-  const checkerPhp = generateChecker(item.input, {
+  const generated = runGeneratePipeline(item.input, {
     output: item.output,
     emitPhpstanTypeAliases: item.emitPhpstanTypeAliases,
     verbosePhpdoc: item.verbosePhpdoc,
     sealArrayShapes: item.sealArrayShapes,
   });
+  if (generated.php === '') {
+    return null;
+  }
+  const failedIndices = new Set(generated.failures.map((f) => f.index));
+  const checks = collectChecks(item, generated.entries, failedIndices);
+  if (checks.length === 0) {
+    return null;
+  }
+  const checkerPhp = generated.php;
   const { lines, assertCount } = buildAssertLines(
     caseLabel(item),
     item.output,

@@ -290,8 +290,12 @@ body {
 }
 
 .panel-header.output-toolbar {
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.5rem;
+}
+
+.output-toolbar .btn-copy {
+  margin-left: auto;
 }
 
 .output-tabs {
@@ -307,7 +311,6 @@ body {
   flex-shrink: 0;
   width: 0.75rem;
   height: 0.75rem;
-  margin-right: auto;
   border: 1.5px solid var(--border);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -1704,4 +1707,86 @@ body {
 .site-footer strong {
   color: var(--text);
   font-weight: 600;
+}
+
+.output-tab--has-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.output-tab--has-error::after {
+  content: '';
+  display: inline-block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--error-accent);
+  flex-shrink: 0;
+}
+
+.type-ast-group--error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  color: var(--error-text);
+}
+
+.type-ast-error-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--error-accent);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.output-error-status {
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--error-border);
+  border-radius: 999px;
+  background: var(--error-bg);
+  color: var(--error-text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.output-error-status:hover {
+  border-color: var(--error-accent);
+}
+
+.output-error-status:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.output-error-status[hidden] {
+  display: none;
+}
+
+.errors-empty,
+.output-empty-state {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.error-display-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }

@@ -3,15 +3,15 @@ import {
   highlightCode,
   type HighlightLanguage,
 } from '../highlight.ts';
-import { describeError } from '../describeError.ts';
-import { renderErrorHtml } from './errorDisplay.ts';
+import { ErrorsPanel } from './errorsPanel.ts';
 import { OptimizeTracePanel } from './optimizeTracePanel.ts';
 import { TypeAstPanel } from './typeAstPanel.ts';
 
-/** Left → right: Type → Trace → PHP */
-export type OutputTabId = 'type' | 'optimize-trace' | 'php';
+/** Left → right: Errors → Type → Trace → PHP */
+export type OutputTabId = 'errors' | 'type' | 'optimize-trace' | 'php';
 
 const OUTPUT_TAB_IDS: ReadonlySet<string> = new Set([
+  'errors',
   'type',
   'optimize-trace',
   'php',
@@ -52,17 +52,21 @@ export class OutputPanel {
     syncCopyButton();
   }
 
-  setError(err: unknown, sourceText: string): void {
-    const described = describeError(err);
-    this.rawText = described.message;
-    this.bodyEl.classList.add('panel-body--error');
-    this.bodyEl.innerHTML = renderErrorHtml(described, sourceText);
+  setEmpty(message: string): void {
+    this.rawText = '';
+    this.bodyEl.classList.remove('panel-body--error');
+    const p = document.createElement('p');
+    p.className = 'output-empty-state';
+    p.textContent = message;
+    this.bodyEl.replaceChildren(p);
     syncCopyButton();
   }
 }
 
 /** Parameter view of {@link OutputPanel} for prefer-readonly-parameter-types. */
 export type OutputPanelRef = Readonly<OutputPanel>;
+
+export type ErrorsPanelRef = Readonly<ErrorsPanel>;
 
 export type OptimizeTracePanelRef = Readonly<OptimizeTracePanel>;
 
@@ -74,12 +78,14 @@ export type CopyablePanel = {
 };
 
 export type OutputPanelSet = {
+  readonly errors: ErrorsPanelRef;
   readonly type: TypeAstPanelRef;
   readonly optimizeTrace: OptimizeTracePanelRef;
   readonly php: OutputPanelRef;
 };
 
 const outputPanels: OutputPanel[] = [];
+let errorsPanel: ErrorsPanel | undefined;
 let typeAstPanel: TypeAstPanel | undefined;
 let optimizeTracePanel: OptimizeTracePanel | undefined;
 let activeOutputTab: OutputTabId = 'php';
@@ -124,6 +130,9 @@ export function setActiveOutputTab(tabId: OutputTabId): void {
 }
 
 export function getActiveOutputPanel(): CopyablePanel {
+  if (activeOutputTab === 'errors' && errorsPanel !== undefined) {
+    return errorsPanel;
+  }
   if (activeOutputTab === 'type' && typeAstPanel !== undefined) {
     return typeAstPanel;
   }
@@ -163,6 +172,8 @@ function setupOutputPanel(
 }
 
 export function setupOutputPanels(): OutputPanelSet {
+  const errorsBody = document.querySelector<HTMLElement>('#errors-output-body')!;
+  errorsPanel = new ErrorsPanel(errorsBody);
   const typeBody = document.querySelector<HTMLElement>('#type-output-body')!;
   typeAstPanel = new TypeAstPanel(typeBody);
   const traceBody = document.querySelector<HTMLElement>(
@@ -171,6 +182,7 @@ export function setupOutputPanels(): OutputPanelSet {
   optimizeTracePanel = new OptimizeTracePanel(traceBody);
   setupTypeTreeActions();
   return {
+    errors: errorsPanel,
     type: typeAstPanel,
     optimizeTrace: optimizeTracePanel,
     php: setupOutputPanel('php', 'php-output-body', 'php-output', 'php'),
