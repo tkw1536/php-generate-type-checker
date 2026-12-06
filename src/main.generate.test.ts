@@ -130,14 +130,18 @@ async function revealsDocblockOptionsAndCanEmitAliases(): Promise<void> {
 
   expect([...docblockOptions].every((el) => el.hidden === false)).toBe(true);
 
-  const emitAliases = document.querySelector<HTMLInputElement>(
+  const emitAliases = document.querySelector<HTMLSelectElement>(
     '#generate-emit-aliases',
   )!;
-  emitAliases.checked = true;
+  emitAliases.value = 'top';
   emitAliases.dispatchEvent(new Event('change', { bubbles: true }));
 
   expect(phpCodeText()).toContain('@phpstan-type');
   expect(phpCodeText()).toContain('UserId');
+
+  emitAliases.value = 'local';
+  emitAliases.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(phpCodeText()).toContain(' * @phpstan-type UserId int\n * @phpstan-assert-if-true UserId $value');
 }
 
 describe('app UI generate', () => {

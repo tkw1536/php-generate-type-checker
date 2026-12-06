@@ -12,8 +12,12 @@ import { renderProgramBody } from './php.ts';
 export type RenderOptions = GenerateCheckerOptions & {
   readonly entryDocType: string;
   readonly docsByName: Readonly<Record<string, string>>;
-  /** Aliases to attach on the class PHPDoc (class output only). */
+  /** Aliases to attach on the class PHPDoc (class output, `top` mode). */
   readonly classPhpstanTypeAliases?: readonly PhpstanTypeAlias[];
+  /** Per-program aliases to attach inside each function/method PHPDoc (`local` mode). */
+  readonly localPhpstanTypeAliasesByName?: Readonly<
+    Record<string, readonly PhpstanTypeAlias[]>
+  >;
 };
 
 export function render(ir: CheckerIR, options: RenderOptions): string {
@@ -24,8 +28,9 @@ class Renderer {
   render(ir: CheckerIR, options: RenderOptions): string {
     const mode = options.output ?? DEFAULT_CHECKER_OUTPUT;
     const useSelfCalls = mode !== 'function';
-    const helpers = collectHelpers(ir, options, useSelfCalls);
-    const entrySpecs = collectEntries(ir, options, useSelfCalls);
+    const renameCalls = singleEntryRenameMap(ir, options.mainFunctionName);
+    const helpers = collectHelpers(ir, options, useSelfCalls, renameCalls);
+    const entrySpecs = collectEntries(ir, options, useSelfCalls, renameCalls);
     const extras = {
       phpstanTypeAliases: options.classPhpstanTypeAliases ?? [],
     };
@@ -40,7 +45,7 @@ class Renderer {
         entry.body,
         { ...options, output: mode, mainFunctionName: entry.functionName },
         helpers,
-        extras,
+        { ...extras, entryLocalAliases: entry.localAliases },
       );
     }
     return wrapMultipleEntries(
@@ -52,10 +57,30 @@ class Renderer {
   }
 }
 
+function singleEntryRenameMap(
+  ir: CheckerIR,
+  mainFunctionName: string | undefined,
+): ReadonlyMap<string, string> | undefined {
+  if (mainFunctionName === undefined) {
+    return undefined;
+  }
+  const entryNames =
+    ir.entries.length > 0
+      ? ir.entries
+      : ir.order[0] === undefined
+        ? []
+        : [ir.order[0]];
+  if (entryNames.length !== 1 || entryNames[0] === mainFunctionName) {
+    return undefined;
+  }
+  return new Map([[entryNames[0], mainFunctionName]]);
+}
+
 function collectHelpers(
   ir: CheckerIR,
   options: RenderOptions,
   useSelfCalls: boolean,
+  renameCalls: ReadonlyMap<string, string> | undefined,
 ): HelperRenderSpec[] {
   const entrySet = new Set(ir.entries);
   const helpers: HelperRenderSpec[] = [];
@@ -68,10 +93,12 @@ function collectHelpers(
     if (program === undefined || docType === undefined) {
       continue;
     }
+    const localAliases = options.localPhpstanTypeAliasesByName?.[name];
     helpers.push({
       functionName: name,
       docType,
-      body: renderProgramBody(program, { useSelfCalls }),
+      body: renderProgramBody(program, { useSelfCalls, renameCalls }),
+      ...(localAliases === undefined ? {} : { localAliases }),
     });
   }
   return helpers;
@@ -81,6 +108,7 @@ function collectEntries(
   ir: CheckerIR,
   options: RenderOptions,
   useSelfCalls: boolean,
+  renameCalls: ReadonlyMap<string, string> | undefined,
 ): EntryRenderSpec[] {
   const entryNames =
     ir.entries.length > 0
@@ -99,10 +127,12 @@ function collectEntries(
       (entryNames.length === 1 ? options.entryDocType : name);
     const functionName =
       entryNames.length === 1 ? (options.mainFunctionName ?? name) : name;
+    const localAliases = options.localPhpstanTypeAliasesByName?.[name];
     entrySpecs.push({
       functionName,
       docType,
-      body: renderProgramBody(program, { useSelfCalls }),
+      body: renderProgramBody(program, { useSelfCalls, renameCalls }),
+      ...(localAliases === undefined ? {} : { localAliases }),
     });
   }
   return entrySpecs;

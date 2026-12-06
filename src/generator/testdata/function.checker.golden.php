@@ -2795,3 +2795,47 @@ function isListStringArrayMixed(mixed $value): bool
 }
 }
 // @gtc-golden-end
+
+// @gtc-golden-begin {"input":"array<T of string, T>","output":"function"}
+namespace Golden\h7280a2195fe2 {
+/** @phpstan-assert-if-true array<T of string, T> $value */
+function isArrayTOfStringT(mixed $value): bool
+{
+    if (!is_array($value)) {
+        return false;
+    }
+    foreach ($value as $key => $item) {
+        if (
+            !is_string($key) ||
+            $item !== $key
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+}
+// @gtc-golden-end
+
+// @gtc-golden-begin {"input":"class-string-map<T of \\stdClass, T>","output":"function"}
+namespace Golden\h8490bc934703 {
+/** @phpstan-assert-if-true class-string-map<T of \stdClass, T> $value */
+function isClassStringMapTOfStdClassT(mixed $value): bool
+{
+    if (!is_array($value)) {
+        return false;
+    }
+    foreach ($value as $key => $item) {
+        if (
+            !is_string($key) ||
+            !is_a($key, \stdClass::class, true) ||
+            !is_object($item) ||
+            !is_a($item, $key)
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+}
+// @gtc-golden-end

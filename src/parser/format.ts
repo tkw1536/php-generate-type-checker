@@ -83,7 +83,11 @@ function formatRange(type: Extract<TypeNode, { kind: 'range' }>): string {
 
 function formatCollection(type: Extract<TypeNode, { kind: 'collection' }>): string {
   if ('key' in type) {
-    const inner = `${formatTypeInner(type.key, 'primary')}, ${formatTypeInner(type.value, 'primary')}`;
+    const keyStr =
+      type.keyTemplate === undefined
+        ? formatTypeInner(type.key, 'primary')
+        : `${type.keyTemplate} of ${formatTypeInner(type.key, 'primary')}`;
+    const inner = `${keyStr}, ${formatTypeInner(type.value, 'primary')}`;
     return `${type.keyword}<${inner}>`;
   }
 

@@ -17,7 +17,7 @@ Parse [PHPDoc types as supported by PHPStan](https://phpstan.org/writing-php-cod
 - Emit standalone functions or static methods you can drop into your own code
 - Emit examples and counter-examples for each type
 - Shared helpers for nested types, with readable names like `isPostListResponse` by default
-- UI that runs entirely in your browser — Type / Trace / PHP tabs, no server-side code or analytics
+- UI that runs entirely in your browser — Errors / Type / Trace / PHP tabs, no server-side code or analytics
 - CLI with the same generate options (`yarn cli` / `php-generate-type-checker`)
 
 The consistency of the generated code is checked for a large set of examples ("goldens") in CI. 
@@ -145,9 +145,9 @@ Generation runs in four phases, which can be seen in the diagram below:
 ![Diagram showing the four phases](docs/stages.svg)
 
 - **Parse**:
-  Reads `@phpstan-type` aliases (or a plain type expression).
-  Tokenizes PHPStan PHPDoc types, rejects cycles and duplicate aliases, and assigns check function names (`User` becomes `isUser`; unnamed types are named from the type text).
-  Mentions of other phpstan-types are directly inlined into the type AST, unless configured otherwise.
+  Reads `@phpstan-type` aliases (including recursive aliases and generic aliases like `@phpstan-type Box<T>`) or plain type expressions.
+  Tokenizes PHPStan PHPDoc types, allows guarded recursive aliases (cycles through containers), rejects unguarded cycles and duplicate aliases, isolates failures per entry, and assigns check function names (`User` becomes `isUser`; unnamed types are named from the type text).
+  Cross-references call the matching entry checker by default; when **Inline aliases** is enabled, non-recursive concrete aliases are inlined while recursive aliases remain as calls.
 - **Generate**:
   Walks each type and builds an **abstract checker**.
   The abstract checkers are represented as a very simplified PHP AST acting as an IR.
@@ -165,7 +165,7 @@ Generation runs in four phases, which can be seen in the diagram below:
   Rewrites the abstract checker functions in place (helpers first, then callers) until nothing changes: inlines leftovers, boolean algebra, drop dead code, delete unused helpers.
   More details below.
 - **Render**:
-  This final phase writes **actual PHP**, rendering the AST into real PHP 8+ functions (or static methods) with `@phpstan-assert-if-true`.
+  This final phase writes **actual PHP**, rendering the AST into real PHP 8+ functions (or static methods) with `@phpstan-assert-if-true`, and optionally re-emitting `@phpstan-type` aliases locally per function/method (`Local`, PHPStan 2.4+) or in a shared block at the top (`Top`).
 
 Generate and Optimize work on abstract checkers (guards, loops, returns) that are not PHP yet; only Render emits actual PHP.
 Examples below show that abstract form as PHP so it is readable.
@@ -271,8 +271,10 @@ They can be seen in the following sections.
 | `int\|string`                       | `is_int($value) \|\| is_string($value)`                                                       |
 | Loop-heavy union arm                | Helper call, or early `if (simpleArm) return true` then the complex arm                       |
 | `Foo&Bar`                           | Consecutive checks (`&&` after Optimize); redundant `is_array` / `is_object` dropped by Optimize |
-| `@phpstan-type` alias `PostSummary` | `isPostSummary($value)` (not inlined)                                                         |
-| Nested non-boolean type             | Extra shared `is…` helper                                                                     |
+| `@phpstan-type` alias `PostSummary`      | `isPostSummary($value)` (not inlined)                                                           |
+| Recursive alias `TreeNode`               | Recursive `isTreeNode($value)` / `self::isTreeNode($value)` (cyclic object graphs not guarded)  |
+| Generic alias instantiation `Box<int>`   | Instantiated with concrete type arguments (generic definitions alone report a per-entry error)  |
+| Nested non-boolean type                  | Extra shared `is…` helper                                                                       |
 
 #### Collections
 
@@ -294,7 +296,9 @@ return true;
 | Type                         | Check                                                                                                                          |
 |------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
 | `array<T>` / `T[]`           | `is_array($value)`, then `foreach` over values                                                                                 |
-| `array<K, V>`                | `foreach` checking key and value; tautological keys (`array-key`, `int\|string`, `int\|non-decimal-int-string`) and impossible key tags (e.g. `array`) optimized away |
+| `array<K, V>`                         | `foreach` checking key and value; tautological keys (`array-key`, `int\|string`, `int\|non-decimal-int-string`) and impossible key tags (e.g. `array`) optimized away |
+| `array<T of Bound, V>`                | `foreach` checking `$key` against `Bound`, then checking `T` as `$item === $key` (and `new<T>` as `is_object($item) && is_a($item, $key)`)                             |
+| `class-string-map<T of X, T>`         | `foreach` checking `$key` against `class-string<X>` and `$item` with `is_object($item) && is_a($item, $key)`                                                           |
 | `list<T>`                    | `is_array($value) && array_is_list($value)`, then `foreach` values                                                             |
 | `non-empty-*`                | Same as above, plus `$value !== []`                                                                                            |
 | `array<mixed>` / bare `list` | Container test only                                                                                                            |

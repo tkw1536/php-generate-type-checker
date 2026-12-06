@@ -240,3 +240,7 @@ callable-array  # RequireClass: callable-array
 callable-object  # RequireClass: callable-object
 list<mixed>|list<string>
 list<string>|array<mixed>
+
+# --- Array-key templates (PHPStan 2.4+) ---
+array<T of string, T>
+class-string-map<T of \stdClass, T>

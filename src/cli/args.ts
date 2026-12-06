@@ -1,7 +1,9 @@
 import { parseArgs } from 'node:util';
 import {
   DEFAULT_CHECKER_OUTPUT,
+  DEFAULT_EMIT_ALIASES_MODE,
   type CheckerOutputMode,
+  type EmitAliasesMode,
 } from '../generator/options.ts';
 
 const EMIT_MODES: ReadonlySet<string> = new Set([
@@ -9,6 +11,12 @@ const EMIT_MODES: ReadonlySet<string> = new Set([
   'public_static',
   'protected_static',
   'private_static',
+]);
+
+const EMIT_ALIAS_MODES: ReadonlySet<string> = new Set([
+  'none',
+  'local',
+  'top',
 ]);
 
 /** Stable CLI flag surface — keep backwards compatible when changing. */
@@ -19,7 +27,7 @@ export type CliArgs = {
   readonly emit: CheckerOutputMode;
   readonly optimize: boolean;
   readonly verbosePhpdoc: boolean;
-  readonly emitAliases: boolean;
+  readonly emitAliases: EmitAliasesMode;
   readonly resolveAliases: boolean;
   readonly sealArrayShapes: boolean;
   readonly unsafeStringArrayKeys: boolean;
@@ -53,8 +61,10 @@ Generate options (defaults match the UI):
   --optimize             Run the optimizer (default)
   --no-optimize          Skip the optimizer
   --verbose-phpdoc       Multi-line Drupal-style PHPDoc on checkers
-  --emit-aliases         Re-emit @phpstan-type aliases in the PHP output
-  --resolve-aliases      Inline alias cross-references
+  --emit-aliases         Re-emit @phpstan-type aliases at the top (shorthand for --emit-aliases-mode top)
+  --emit-aliases-mode <mode>
+                         none | local | top (default: ${DEFAULT_EMIT_ALIASES_MODE})
+  --resolve-aliases      Inline non-recursive alias cross-references
   --seal-array-shapes    Reject unknown keys on shapes without ...
   --unsafe-string-array-keys
                          Treat array string keys like PHPStan detect mode (unsound)
@@ -90,6 +100,7 @@ function runParseArgs(argv: readonly string[]) {
         optimize: { type: 'boolean', default: true },
         'verbose-phpdoc': { type: 'boolean', default: false },
         'emit-aliases': { type: 'boolean', default: false },
+        'emit-aliases-mode': { type: 'string' },
         'resolve-aliases': { type: 'boolean', default: false },
         'seal-array-shapes': { type: 'boolean', default: false },
         'unsafe-string-array-keys': { type: 'boolean', default: false },
@@ -131,6 +142,8 @@ function buildCliArgs(values: object, positionals: readonly string[]): CliArgs {
     throw new CliUsageError('Pass either type arguments or --file, not both');
   }
 
+  const emitAliases = resolveCliEmitAliases(values);
+
   return {
     help: readBool(values, 'help'),
     file,
@@ -139,7 +152,7 @@ function buildCliArgs(values: object, positionals: readonly string[]): CliArgs {
     // Default on; --no-optimize clears the boolean under allowNegative.
     optimize: Object.getOwnPropertyDescriptor(values, 'optimize')?.value !== false,
     verbosePhpdoc: readBool(values, 'verbose-phpdoc'),
-    emitAliases: readBool(values, 'emit-aliases'),
+    emitAliases,
     resolveAliases: readBool(values, 'resolve-aliases'),
     sealArrayShapes: readBool(values, 'seal-array-shapes'),
     unsafeStringArrayKeys: readBool(values, 'unsafe-string-array-keys'),
@@ -147,6 +160,23 @@ function buildCliArgs(values: object, positionals: readonly string[]): CliArgs {
     printTrace,
     printExamples,
   };
+}
+
+function resolveCliEmitAliases(values: object): EmitAliasesMode {
+  const modeRaw = readString(values, 'emit-aliases-mode');
+  if (modeRaw !== undefined) {
+    if (!isEmitAliasesMode(modeRaw)) {
+      throw new CliUsageError(
+        `Invalid --emit-aliases-mode ${JSON.stringify(modeRaw)}; expected none | local | top`,
+      );
+    }
+    return modeRaw;
+  }
+  return readBool(values, 'emit-aliases') ? 'top' : DEFAULT_EMIT_ALIASES_MODE;
+}
+
+function isEmitAliasesMode(value: string): value is EmitAliasesMode {
+  return EMIT_ALIAS_MODES.has(value);
 }
 
 /** Read a boolean flag from parseArgs values without relying on broken `type` generics. */

@@ -36,3 +36,12 @@
  *   meta: PaginationMeta
  * }
  */
+---
+# output: public_static
+/**
+ * Recursive and generic aliases (PHPStan 2.4+).
+ *
+ * @phpstan-type Nested array<string, string|Nested>
+ * @phpstan-type Box<T> array{value: T}
+ * @phpstan-type IntBox Box<int>
+ */

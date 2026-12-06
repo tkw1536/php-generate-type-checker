@@ -75,6 +75,9 @@ function rewriteCollection(
       kind: 'collection',
       keyword: node.keyword,
       key,
+      ...(node.keyTemplate === undefined
+        ? {}
+        : { keyTemplate: node.keyTemplate }),
       value: unsafeStringArrayKeysInType(node.value),
     };
   }

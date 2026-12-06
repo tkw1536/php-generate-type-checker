@@ -1,3 +1,4 @@
+import type { ExampleAliasContext } from '../examples/inlineAliases.ts';
 import type { TypeNode } from '../parser/ast.ts';
 import type {
   ParsedCheckerEntry,
@@ -22,11 +23,12 @@ export type TypeAstSelection = {
 export function leavesForEntry(
   entry: ParsedCheckerEntry,
   examplesAst: TypeNode | null,
+  aliasContext?: ExampleAliasContext,
 ): readonly TypeAstLeaf[] {
   if (!entry.ok) {
     return ['source', 'error'];
   }
-  if (examplesAst === null || !astHasExampleValues(examplesAst)) {
+  if (examplesAst === null || !astHasExampleValues(examplesAst, aliasContext)) {
     return ['source', 'ast'];
   }
   return ['source', 'ast', 'examples'];
@@ -85,8 +87,10 @@ export function renderTypeList(
   entries: readonly ParsedCheckerEntry[],
   examplesAsts: readonly (TypeNode | null)[],
   selected: TypeAstSelection,
+  failedIndices: ReadonlySet<number>,
   labelFor: (entry: ParsedCheckerEntry) => string,
   onSelect: (selection: TypeAstSelection) => void,
+  aliasContext?: ExampleAliasContext,
 ): HTMLElement {
   const root = document.createElement('div');
   root.className = 'type-ast-list';
@@ -94,21 +98,30 @@ export function renderTypeList(
   root.setAttribute('aria-label', 'Parsed types');
 
   for (const [entryIndex, entry] of entries.entries()) {
+    const hasError = !entry.ok || failedIndices.has(entryIndex);
     const heading = document.createElement('div');
-    heading.className = entry.ok
-      ? 'type-ast-group'
-      : 'type-ast-group type-ast-group--error';
+    heading.className = hasError
+      ? 'type-ast-group type-ast-group--error'
+      : 'type-ast-group';
     heading.textContent = labelFor(entry);
-    if (!entry.ok) {
+    if (hasError) {
       const badge = document.createElement('span');
       badge.className = 'type-ast-error-badge';
-      badge.setAttribute('aria-label', 'Parse error');
+      badge.setAttribute(
+        'aria-label',
+        entry.ok ? 'Did not generate a checker' : 'Parse error',
+      );
+      badge.title = entry.ok ? 'Did not generate a checker' : 'Parse error';
       badge.textContent = '!';
       heading.append(badge);
     }
     root.append(heading);
 
-    for (const leaf of leavesForEntry(entry, examplesAsts[entryIndex] ?? null)) {
+    for (const leaf of leavesForEntry(
+      entry,
+      examplesAsts[entryIndex] ?? null,
+      aliasContext,
+    )) {
       const row = document.createElement('div');
       row.className = 'type-ast-item-row type-ast-item-row--nested';
       appendCollapseSpacer(row);

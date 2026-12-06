@@ -1,3 +1,4 @@
+import type { ExampleAliasContext } from '../examples/inlineAliases.ts';
 import {
   counterexampleExpressions,
   exampleExpressions,
@@ -108,12 +109,15 @@ function renderGroup(
 }
 
 /** Highlighted example / counterexample expressions with Copy per row. */
-export function renderExamplesDetail(ast: TypeNode): {
+export function renderExamplesDetail(
+  ast: TypeNode,
+  aliases?: ExampleAliasContext,
+): {
   readonly el: HTMLElement;
   readonly copyText: string;
 } {
-  const examples = exampleExpressions(ast);
-  const counterexamples = counterexampleExpressions(ast);
+  const examples = exampleExpressions(ast, aliases);
+  const counterexamples = counterexampleExpressions(ast, aliases);
   const body = document.createElement('div');
   body.className = 'type-ast-examples';
   body.id = 'type-output';
@@ -151,9 +155,12 @@ export function renderExamplesDetail(ast: TypeNode): {
 }
 
 /** True when the Examples leaf should be shown for this type AST. */
-export function astHasExampleValues(ast: TypeNode): boolean {
+export function astHasExampleValues(
+  ast: TypeNode,
+  aliases?: ExampleAliasContext,
+): boolean {
   return (
-    exampleExpressions(ast).length > 0 ||
-    counterexampleExpressions(ast).length > 0
+    exampleExpressions(ast, aliases).length > 0 ||
+    counterexampleExpressions(ast, aliases).length > 0
   );
 }

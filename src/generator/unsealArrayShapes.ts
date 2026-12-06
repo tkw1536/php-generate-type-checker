@@ -55,6 +55,9 @@ function unsealCollection(
       kind: 'collection',
       keyword: node.keyword,
       key: unsealArrayShapesInType(node.key),
+      ...(node.keyTemplate === undefined
+        ? {}
+        : { keyTemplate: node.keyTemplate }),
       value: unsealArrayShapesInType(node.value),
     };
   }

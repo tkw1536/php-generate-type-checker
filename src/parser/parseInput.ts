@@ -3,9 +3,14 @@ import {
   TypeAliasResolveError,
   findAliasGraphErrors,
   findFirstFailedAliasRef,
+  findRecursiveAliases,
 } from './aliasGraph.ts';
 import { assignEntryNames } from './entryNames.ts';
 import { extractInputTypes, type InputTypeEntry } from './extractInput.ts';
+import {
+  parseGenericAliasParams,
+  type GenericAliasParam,
+} from './genericAliasParams.ts';
 import { LexerError } from './lexer.ts';
 import { ParseError } from './parseError.ts';
 import { parseType } from './index.ts';
@@ -19,6 +24,8 @@ export type ParsedCheckerEntryOk = {
   readonly ok: true;
   /** `@phpstan-type` alias name, or `null` for plain type expressions. */
   readonly aliasName: string | null;
+  /** Generic type parameters on `@phpstan-type Name<...>`, when present. */
+  readonly typeParams?: readonly GenericAliasParam[];
   readonly typeString: string;
   readonly ast: TypeNode;
   /** Pre-assigned entry function / method name. */
@@ -47,7 +54,11 @@ export type ParseCheckerInputOptions = {
 };
 
 type RawEntryOutcome =
-  | { readonly ok: true; readonly ast: TypeNode }
+  | {
+      readonly ok: true;
+      readonly ast: TypeNode;
+      readonly typeParams?: readonly GenericAliasParam[];
+    }
   | { readonly ok: false; readonly error: Error };
 
 /**
@@ -87,6 +98,9 @@ function finalizeParsedEntries(
     return {
       ok: true,
       aliasName: entry.name,
+      ...(outcome.typeParams === undefined
+        ? {}
+        : { typeParams: outcome.typeParams }),
       typeString: entry.typeString,
       ast: outcome.ast,
       functionName: names.functionName,
@@ -100,28 +114,15 @@ function assignNamesForValidOutcomes(
   resolved: readonly RawEntryOutcome[],
 ): Map<number, { readonly functionName: string; readonly docType: string }> {
   const validIndices: number[] = [];
-  const validForNaming: {
-    readonly aliasName: string | null;
-    readonly typeString: string;
-    readonly ast: TypeNode;
-  }[] = [];
-
+  const validForNaming: { readonly aliasName: string | null; readonly typeString: string; readonly ast: TypeNode }[] = [];
   for (const [index, outcome] of resolved.entries()) {
     if (outcome.ok) {
       validIndices.push(index);
-      validForNaming.push({
-        aliasName: extracted[index].name,
-        typeString: extracted[index].typeString,
-        ast: outcome.ast,
-      });
+      validForNaming.push({ aliasName: extracted[index].name, typeString: extracted[index].typeString, ast: outcome.ast });
     }
   }
-
   const assigned = assignEntryNames(validForNaming);
-  const byIndex = new Map<
-    number,
-    { readonly functionName: string; readonly docType: string }
-  >();
+  const byIndex = new Map<number, { readonly functionName: string; readonly docType: string }>();
   for (const [i, entryIndex] of validIndices.entries()) {
     byIndex.set(entryIndex, assigned[i]);
   }
@@ -133,37 +134,34 @@ function parseEntryAsts(
 ): RawEntryOutcome[] {
   return entries.map((entry, index): RawEntryOutcome => {
     try {
-      return { ok: true, ast: parseType(entry.typeString) };
+      const typeParams =
+        entry.typeParamsRaw === undefined
+          ? undefined
+          : parseGenericAliasParams(
+              entry.typeParamsRaw,
+              entry.typeParamsStart ?? entry.start,
+            );
+      const ast = parseType(entry.typeString);
+      return typeParams === undefined ? { ok: true, ast } : { ok: true, ast, typeParams };
     } catch (err) {
       return { ok: false, error: remapEntryParseError(err, entry, index) };
     }
   });
 }
 
-/** Map positions relative to {@link InputTypeEntry.typeString} onto the full input. */
 function remapEntryParseError(
   err: unknown,
   entry: InputTypeEntry,
   expressionIndex: number,
 ): ParseError {
-  if (err instanceof ParseError) {
-    return new ParseError(
-      err.message,
-      entry.typeStart + err.pos,
-      expressionIndex,
-    );
+  if (err instanceof ParseError || err instanceof LexerError) {
+    return new ParseError(err.message, entry.typeStart + err.pos, expressionIndex);
   }
-  if (err instanceof LexerError) {
-    return new ParseError(
-      err.message,
-      entry.typeStart + err.pos,
-      expressionIndex,
-    );
-  }
-  if (err instanceof Error) {
-    return new ParseError(err.message, entry.typeStart, expressionIndex);
-  }
-  return new ParseError(String(err), entry.typeStart, expressionIndex);
+  return new ParseError(
+    err instanceof Error ? err.message : String(err),
+    entry.typeStart,
+    expressionIndex,
+  );
 }
 
 function resolveEntryOutcomes(
@@ -172,21 +170,14 @@ function resolveEntryOutcomes(
   resolveAliases: boolean,
 ): RawEntryOutcome[] {
   const afterGraph = applyAliasGraphValidation(entries, rawOutcomes);
-  if (!resolveAliases) {
-    return afterGraph;
-  }
-  return inlineSurvivingAliases(entries, afterGraph);
+  return resolveAliases ? inlineSurvivingAliases(entries, afterGraph) : afterGraph;
 }
 
 function applyAliasGraphValidation(
   entries: readonly InputTypeEntry[],
   rawOutcomes: readonly RawEntryOutcome[],
 ): RawEntryOutcome[] {
-  const namedDefs: {
-    readonly name: string;
-    readonly ast: TypeNode;
-    readonly typeStart: number;
-  }[] = [];
+  const namedDefs: { readonly name: string; readonly ast: TypeNode; readonly typeStart: number }[] = [];
   const failedAliasNames = new Set<string>();
 
   for (const [index, entry] of entries.entries()) {
@@ -195,11 +186,7 @@ function applyAliasGraphValidation(
     }
     const outcome = rawOutcomes[index];
     if (outcome.ok) {
-      namedDefs.push({
-        name: entry.name,
-        ast: outcome.ast,
-        typeStart: entry.typeStart,
-      });
+      namedDefs.push({ name: entry.name, ast: outcome.ast, typeStart: entry.typeStart });
     } else {
       failedAliasNames.add(entry.name);
     }
@@ -249,10 +236,24 @@ function inlineSurvivingAliases(
   entries: readonly InputTypeEntry[],
   outcomes: readonly RawEntryOutcome[],
 ): RawEntryOutcome[] {
-  const rawByName = new Map<string, TypeNode>();
+  const namedDefs: { readonly name: string; readonly ast: TypeNode }[] = [];
   for (const [index, entry] of entries.entries()) {
     const outcome = outcomes[index];
     if (entry.name !== null && outcome.ok) {
+      namedDefs.push({ name: entry.name, ast: outcome.ast });
+    }
+  }
+  const recursiveNames = findRecursiveAliases(namedDefs);
+
+  const rawByName = new Map<string, TypeNode>();
+  for (const [index, entry] of entries.entries()) {
+    const outcome = outcomes[index];
+    if (
+      entry.name !== null &&
+      outcome.ok &&
+      outcome.typeParams === undefined &&
+      !recursiveNames.has(entry.name)
+    ) {
       rawByName.set(entry.name, outcome.ast);
     }
   }
@@ -271,11 +272,11 @@ function inlineSurvivingAliases(
       return outcome;
     }
     const entry = entries[index];
-    if (entry.name !== null) {
-      return { ok: true, ast: resolvedByName.get(entry.name)! };
+    if (entry.name !== null && resolvedByName.has(entry.name)) {
+      return { ...outcome, ast: resolvedByName.get(entry.name)! };
     }
     return {
-      ok: true,
+      ...outcome,
       ast: substituteAliases(outcome.ast, rawByName, resolvedByName, new Set()),
     };
   });

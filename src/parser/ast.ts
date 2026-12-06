@@ -16,8 +16,8 @@ export type TypeNode =
 
   // iterable<value> + variants
   | { readonly kind: 'collection'; readonly value: TypeNode; readonly keyword: 'list' | 'non-empty-list' | 'array' | 'non-empty-array' | 'iterable' | 'non-empty-iterable' }
-  // iterable<key, value> + variants
-  | { readonly kind: 'collection'; readonly key: TypeNode; readonly value: TypeNode; readonly keyword: 'array' | 'non-empty-array' | 'iterable' | 'non-empty-iterable' }
+  // iterable<key, value> + variants (optional keyTemplate for `array<T of Bound, V>` / `class-string-map<T of X, V>`)
+  | { readonly kind: 'collection'; readonly key: TypeNode; readonly keyTemplate?: string; readonly value: TypeNode; readonly keyword: 'array' | 'non-empty-array' | 'iterable' | 'non-empty-iterable' | 'class-string-map' }
 
   // iterable{…} + variants — positional slots use {@link ShapeField} with `key: null`; named slots use string | number keys
   // Absent `rest` = sealed (array/list); object shapes never carry `rest`

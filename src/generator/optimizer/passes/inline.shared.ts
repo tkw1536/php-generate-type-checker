@@ -21,9 +21,27 @@ export function getCallee(ir: CheckerIR, name: string): CheckerProgram | null {
 function wouldRecurse(
   callee: CheckerProgram,
   currentProgram: string,
+  ir: CheckerIR,
 ): boolean {
-  const refs = collectCallCheckerNames(callee.body);
-  return refs.has(currentProgram);
+  const visited = new Set<string>();
+  const stack = [...collectCallCheckerNames(callee.body)];
+  while (stack.length > 0) {
+    const nextName = stack.pop()!;
+    if (nextName === currentProgram) {
+      return true;
+    }
+    if (visited.has(nextName)) {
+      continue;
+    }
+    visited.add(nextName);
+    const nextProgram = ir.programs[nextName];
+    if (nextProgram !== undefined) {
+      for (const ref of collectCallCheckerNames(nextProgram.body)) {
+        stack.push(ref);
+      }
+    }
+  }
+  return false;
 }
 
 export function canInline(
@@ -38,7 +56,7 @@ export function canInline(
   if (ir.entries.includes(calleeName)) {
     return false;
   }
-  if (wouldRecurse(callee, currentProgram)) {
+  if (wouldRecurse(callee, currentProgram, ir)) {
     return false;
   }
   return true;

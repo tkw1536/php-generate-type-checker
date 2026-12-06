@@ -148,7 +148,7 @@ function listUnionTraceHash(): string {
     unsafeStringArrayKeys: false,
     sealArrayShapes: false,
     emit: 'function',
-    emitAliases: false,
+    emitAliases: 'none',
     resolveAliases: true,
     input: 'list<mixed>|list<string>',
   })}`;

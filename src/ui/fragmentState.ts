@@ -1,4 +1,7 @@
-import type { CheckerOutputMode } from '../generator/options.ts';
+import type {
+  CheckerOutputMode,
+  EmitAliasesMode,
+} from '../generator/options.ts';
 
 export interface AppFragmentState {
   readonly optimize: boolean;
@@ -6,7 +9,7 @@ export interface AppFragmentState {
   readonly unsafeStringArrayKeys: boolean;
   readonly sealArrayShapes: boolean;
   readonly emit: CheckerOutputMode;
-  readonly emitAliases: boolean;
+  readonly emitAliases: EmitAliasesMode;
   readonly resolveAliases: boolean;
   readonly input: string;
 }
@@ -42,6 +45,25 @@ function parseEmitParam(value: string | null): CheckerOutputMode | undefined {
   return value;
 }
 
+/** Decode `aliases=none|local|top`, plus legacy `0`/`false` → `none` and `1`/`true` → `top`. */
+function parseEmitAliasesParam(
+  value: string | null,
+): EmitAliasesMode | undefined {
+  if (value === null) {
+    return undefined;
+  }
+  if (value === 'none' || value === 'local' || value === 'top') {
+    return value;
+  }
+  if (value === '1' || value === 'true') {
+    return 'top';
+  }
+  if (value === '0' || value === 'false') {
+    return 'none';
+  }
+  return undefined;
+}
+
 /**
  * Prefer `seal`; fall back to legacy `unseal` (inverted) for old URLs.
  */
@@ -68,7 +90,7 @@ export function encodeFragmentState(state: AppFragmentState): string {
   params.set('unsafekeys', state.unsafeStringArrayKeys ? '1' : '0');
   params.set('seal', state.sealArrayShapes ? '1' : '0');
   params.set('emit', state.emit);
-  params.set('aliases', state.emitAliases ? '1' : '0');
+  params.set('aliases', state.emitAliases);
   params.set('resolve', state.resolveAliases ? '1' : '0');
   params.set('input', state.input);
   return params.toString();
@@ -92,7 +114,7 @@ export function decodeFragmentState(
       params.get('unseal'),
     ),
     emit: parseEmitParam(params.get('emit')),
-    emitAliases: parseBoolParam(params.get('aliases')),
+    emitAliases: parseEmitAliasesParam(params.get('aliases')),
     resolveAliases: parseBoolParam(params.get('resolve')),
     input: params.get('input'),
   };
@@ -119,7 +141,7 @@ function buildPartialFragmentState(parsed: {
   readonly unsafeStringArrayKeys: boolean | undefined;
   readonly sealArrayShapes: boolean | undefined;
   readonly emit: CheckerOutputMode | undefined;
-  readonly emitAliases: boolean | undefined;
+  readonly emitAliases: EmitAliasesMode | undefined;
   readonly resolveAliases: boolean | undefined;
   readonly input: string | null;
 }): Readonly<Partial<AppFragmentState>> {
@@ -129,7 +151,7 @@ function buildPartialFragmentState(parsed: {
     unsafeStringArrayKeys?: boolean;
     sealArrayShapes?: boolean;
     emit?: CheckerOutputMode;
-    emitAliases?: boolean;
+    emitAliases?: EmitAliasesMode;
     resolveAliases?: boolean;
     input?: string;
   } = {};

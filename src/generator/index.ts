@@ -1,8 +1,8 @@
-import type { GenerateCheckerOptions } from './options.ts';
+import type { EmitAliasesMode, GenerateCheckerOptions } from './options.ts';
 import { runGeneratePipeline } from './runPipeline.ts';
 
 export type GenerateCheckerOptionsWithAliases = GenerateCheckerOptions & {
-  readonly emitPhpstanTypeAliases?: boolean;
+  readonly emitPhpstanTypeAliases?: EmitAliasesMode | boolean;
   /** Inline alias cross-references instead of calling entry checkers. Default: false. */
   readonly resolveAliases?: boolean;
 };

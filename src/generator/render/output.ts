@@ -4,77 +4,15 @@ import {
   type CheckerOutputMode,
   type GenerateCheckerOptions,
 } from '../options.ts';
+import { formatCheckerPhpDocBlock, formatClassDocBlock } from './outputDoc.ts';
 
 const CLASS_INDENT = '    ';
-const CLASS_SUMMARY = 'Provides type checker methods.';
 
 function indentEachLine(text: string, prefix: string): string {
   return text
     .split('\n')
     .map((line) => (line.length === 0 ? line : prefix + line))
     .join('\n');
-}
-
-function indefiniteArticle(type: string): 'a' | 'an' {
-  const first = type.charAt(0).toLowerCase();
-  if (
-    first === 'a' ||
-    first === 'e' ||
-    first === 'i' ||
-    first === 'o' ||
-    first === 'u'
-  ) {
-    return 'an';
-  }
-  return 'a';
-}
-
-function phpDocBlock(escapedType: string, verbose: boolean): string {
-  if (!verbose) {
-    return `/** @phpstan-assert-if-true ${escapedType} $value */`;
-  }
-  const article = indefiniteArticle(escapedType);
-  return `/**
- * Checks if the given value is ${article} ${escapedType}.
- *
- * @param mixed $value
- *   The value to check.
- *
- * @return bool
- *   TRUE if the given value is ${article} ${escapedType}.
- *
- * @phpstan-assert-if-true ${escapedType} $value
- */`;
-}
-
-function formatAliasLines(aliases: readonly PhpstanTypeAlias[]): string[] {
-  return aliases.map(
-    (alias) => ` * @phpstan-type ${alias.name} ${alias.typeString}`,
-  );
-}
-
-/**
- * PHPDoc immediately above `class TypeChecker`.
- * Verbose: class summary, optionally with `@phpstan-type` lines in the same block.
- * Non-verbose + aliases: aliases-only block with no blank line before the class.
- */
-function formatClassDocBlock(
-  verbose: boolean,
-  aliases: readonly PhpstanTypeAlias[],
-): string {
-  const aliasLines = formatAliasLines(aliases);
-  if (verbose) {
-    const lines = ['/**', ` * ${CLASS_SUMMARY}`];
-    if (aliasLines.length > 0) {
-      lines.push(' *', ...aliasLines);
-    }
-    lines.push(' */');
-    return `${lines.join('\n')}\n`;
-  }
-  if (aliasLines.length === 0) {
-    return '';
-  }
-  return `/**\n${aliasLines.join('\n')}\n */\n`;
 }
 
 function normalizeEndingNewline(s: string): string {
@@ -91,6 +29,7 @@ export type MethodRenderSpec = {
   readonly functionName: string;
   readonly docType: string;
   readonly body: string;
+  readonly localAliases?: readonly PhpstanTypeAlias[];
 };
 
 export type EntryRenderSpec = MethodRenderSpec;
@@ -99,6 +38,7 @@ export type HelperRenderSpec = MethodRenderSpec;
 
 export type ClassRenderExtras = {
   readonly phpstanTypeAliases?: readonly PhpstanTypeAlias[];
+  readonly entryLocalAliases?: readonly PhpstanTypeAlias[];
 };
 
 /** One class method: PHPDoc and body indented once; visibility applied only here. */
@@ -108,7 +48,7 @@ function formatClassStaticMethod(
   verbose: boolean,
 ): string {
   const doc = indentEachLine(
-    phpDocBlock(spec.docType.trim(), verbose),
+    formatCheckerPhpDocBlock(spec.docType.trim(), verbose, spec.localAliases),
     CLASS_INDENT,
   );
   const indentedBody = indentEachLine(spec.body, CLASS_INDENT);
@@ -132,7 +72,7 @@ function formatTopLevelFunction(
   spec: MethodRenderSpec,
   verbose: boolean,
 ): string {
-  return `${phpDocBlock(spec.docType.trim(), verbose)}
+  return `${formatCheckerPhpDocBlock(spec.docType.trim(), verbose, spec.localAliases)}
 function ${spec.functionName}(mixed $value): bool
 {
 ${spec.body}
@@ -196,9 +136,10 @@ function formatCheckerOutput(
   mode: CheckerOutputMode = DEFAULT_CHECKER_OUTPUT,
   mainFunctionName = 'check',
   verbose = false,
+  localAliases: readonly PhpstanTypeAlias[] = [],
 ): string {
   const escapedType = typeString.trim();
-  const doc = phpDocBlock(escapedType, verbose);
+  const doc = formatCheckerPhpDocBlock(escapedType, verbose, localAliases);
 
   if (mode === 'function') {
     return `${doc}
@@ -209,7 +150,12 @@ ${body}
   }
 
   return formatClassCheckerOutput(
-    { functionName: mainFunctionName, docType: escapedType, body },
+    {
+      functionName: mainFunctionName,
+      docType: escapedType,
+      body,
+      localAliases,
+    },
     [],
     mode,
     verbose,
@@ -231,7 +177,14 @@ export function wrapMultipleEntries(
   }
   if (mode === 'function') {
     const parts = entries.map((e) =>
-      formatCheckerOutput(e.docType, e.body, 'function', e.functionName, verbose),
+      formatCheckerOutput(
+        e.docType,
+        e.body,
+        'function',
+        e.functionName,
+        verbose,
+        e.localAliases,
+      ),
     );
     const combined = parts.join('\n\n');
     const helperText = helpers
@@ -257,6 +210,7 @@ export function wrapChecker(
   const mainFunctionName = options?.mainFunctionName ?? 'check';
   const verbose = options?.verbosePhpdoc === true;
   const aliases = extras?.phpstanTypeAliases ?? [];
+  const localAliases = extras?.entryLocalAliases;
   if (mode === 'function') {
     const core = formatCheckerOutput(
       typeString,
@@ -264,6 +218,7 @@ export function wrapChecker(
       'function',
       mainFunctionName,
       verbose,
+      localAliases,
     );
     const helperText = helpers
       .map((helper) => formatTopLevelFunction(helper, verbose))
@@ -273,7 +228,12 @@ export function wrapChecker(
   }
   return normalizeEndingNewline(
     formatClassCheckerOutput(
-      { functionName: mainFunctionName, docType: typeString, body },
+      {
+        functionName: mainFunctionName,
+        docType: typeString,
+        body,
+        localAliases,
+      },
       helpers,
       mode,
       verbose,

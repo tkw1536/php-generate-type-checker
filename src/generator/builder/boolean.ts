@@ -64,7 +64,7 @@ export function booleanForType(
       cannotBuild(type);
       break;
     case 'generic':
-      return booleanForGeneric(type, subject);
+      return booleanForGeneric(ctx, type, subject);
     default:
       throw new Error('never reached');
   }
@@ -72,14 +72,48 @@ export function booleanForType(
 }
 
 function booleanForGeneric(
+  ctx: EmitCtx,
   type: Extract<TypeNode, { kind: 'generic' }>,
   subject: ValueRef,
 ): Expr {
+  const resolved = ctx.resolveGenericAlias(type);
+  if (resolved !== null) {
+    return resolved.kind === 'program'
+      ? callCheckerExpr(resolved.name, subject)
+      : ctx.booleanForType(resolved.ast, subject);
+  }
+  const newTemplate = newTemplateBoolean(ctx, type, subject);
+  if (newTemplate !== null) {
+    return newTemplate;
+  }
   const classString = classStringGenericBoolean(type, subject);
   if (classString !== null) {
     return classString;
   }
   return cannotBuild(type);
+}
+
+/** `new<T>` inside an array-key template checks `is_a($subject, $key)`. */
+function newTemplateBoolean(
+  ctx: EmitCtx,
+  type: Extract<TypeNode, { kind: 'generic' }>,
+  subject: ValueRef,
+): Expr | null {
+  if (type.name.toLowerCase() !== 'new' || type.typeArgs.length !== 1) {
+    return null;
+  }
+  const arg = type.typeArgs[0];
+  if (arg.kind !== 'named') {
+    return null;
+  }
+  const binding = ctx.getKeyTemplate(arg.name);
+  if (binding === undefined) {
+    return null;
+  }
+  return andExpr([
+    callExpr('is_object', [refArg(subject)]),
+    callExpr('is_a', [refArg(subject), refArg(binding.keyRef)]),
+  ]);
 }
 
 function booleanForKeyword(keyword: Keyword, subject: ValueRef): Expr {
@@ -110,6 +144,15 @@ function booleanForNamed(
   node: Extract<TypeNode, { kind: 'named' }>,
   subject: ValueRef,
 ): Expr {
+  const keyBinding = ctx.getKeyTemplate(node.name);
+  if (keyBinding !== undefined) {
+    return keyBinding.isClassStringMap
+      ? andExpr([
+          callExpr('is_object', [refArg(subject)]),
+          callExpr('is_a', [refArg(subject), refArg(keyBinding.keyRef)]),
+        ])
+      : binExpr('===', refArg(subject), refArg(keyBinding.keyRef));
+  }
   const checker = ctx.aliasCheckerByName?.get(node.name);
   if (checker !== undefined) {
     return callCheckerExpr(checker, subject);

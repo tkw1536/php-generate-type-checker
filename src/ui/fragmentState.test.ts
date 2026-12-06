@@ -11,7 +11,7 @@ const sample: AppFragmentState = {
   unsafeStringArrayKeys: true,
   sealArrayShapes: true,
   emit: 'public_static',
-  emitAliases: true,
+  emitAliases: 'top',
   resolveAliases: false,
   input: 'array{x: list<string>}',
 };
@@ -25,7 +25,7 @@ describe('fragmentState encode and decode', () => {
     expect(encoded).toContain('seal=1');
     expect(encoded).not.toContain('unseal=');
     expect(encoded).toContain('emit=public_static');
-    expect(encoded).toContain('aliases=1');
+    expect(encoded).toContain('aliases=top');
     expect(encoded).toContain('resolve=0');
     expect(encoded).toContain('input=array%7Bx%3A+list%3Cstring%3E%7D');
     expect(encoded).not.toContain('name=');

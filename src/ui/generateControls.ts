@@ -1,4 +1,7 @@
-import type { CheckerOutputMode } from '../generator/options.ts';
+import type {
+  CheckerOutputMode,
+  EmitAliasesMode,
+} from '../generator/options.ts';
 import {
   replaceLocationFragment,
   type AppFragmentState,
@@ -35,9 +38,13 @@ export function getVerbosePhpdoc(): boolean {
   return el?.checked === true;
 }
 
-export function getEmitPhpstanTypeAliases(): boolean {
-  const el = document.querySelector<HTMLInputElement>('#generate-emit-aliases');
-  return el?.checked === true;
+export function getEmitPhpstanTypeAliases(): EmitAliasesMode {
+  const el = document.querySelector<HTMLSelectElement>('#generate-emit-aliases');
+  const v = el?.value;
+  if (v === 'none' || v === 'local' || v === 'top') {
+    return v;
+  }
+  return 'none';
 }
 
 export function getResolveAliases(): boolean {
@@ -114,7 +121,7 @@ export function applyFragmentState(
       fragment.emit;
   }
   if (fragment.emitAliases !== undefined) {
-    document.querySelector<HTMLInputElement>('#generate-emit-aliases')!.checked =
+    document.querySelector<HTMLSelectElement>('#generate-emit-aliases')!.value =
       fragment.emitAliases;
   }
   if (fragment.resolveAliases !== undefined) {

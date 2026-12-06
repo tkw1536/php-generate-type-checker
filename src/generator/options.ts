@@ -4,6 +4,24 @@ export type CheckerOutputMode =
   | 'protected_static'
   | 'private_static';
 
+/** Where to re-emit input `@phpstan-type` aliases in generated PHP. */
+export type EmitAliasesMode = 'none' | 'local' | 'top';
+
+export const DEFAULT_EMIT_ALIASES_MODE: EmitAliasesMode = 'none';
+
+/** Normalize legacy boolean or 3-mode alias emission setting to {@link EmitAliasesMode}. */
+export function normalizeEmitAliasesMode(
+  value: EmitAliasesMode | boolean | undefined,
+): EmitAliasesMode {
+  if (value === true) {
+    return 'top';
+  }
+  if (value === false || value === undefined) {
+    return 'none';
+  }
+  return value;
+}
+
 export interface GenerateCheckerOptions {
   readonly output?: CheckerOutputMode;
   /**

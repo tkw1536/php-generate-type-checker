@@ -1,5 +1,17 @@
+import {
+  normalizeTypeString,
+  splitDocblockLines,
+  stripDocLinePrefix,
+  type DocLine,
+} from './docblockLines.ts';
+import { splitLeadingGenericParams } from './genericAliasParams.ts';
+
 export type PhpstanTypeDef = {
   readonly name: string;
+  /** Raw inner text of `<T1, T2>` when generic, or `undefined`. */
+  readonly typeParamsRaw?: string;
+  /** Absolute start of {@link typeParamsRaw} in the original source. */
+  readonly typeParamsStart?: number;
   readonly typeString: string;
   /** Absolute start of the type body in the original source (for parse error positions). */
   readonly typeStart: number;
@@ -7,7 +19,12 @@ export type PhpstanTypeDef = {
   readonly end: number;
 };
 
-export type PhpstanTypeAlias = Pick<PhpstanTypeDef, 'name' | 'typeString'>;
+export type PhpstanTypeAlias = {
+  readonly name: string;
+  /** Formatted `<T1 of Bound = Default>` suffix when generic, or `undefined`. */
+  readonly typeParamsString?: string;
+  readonly typeString: string;
+};
 
 export class PhpstanTypeExtractError extends Error {
   readonly pos: number;
@@ -82,6 +99,12 @@ function tryParsePhpstanTypeAt(
   return {
     def: {
       name: nameAndRest.name,
+      ...(nameAndRest.typeParamsRaw === undefined
+        ? {}
+        : {
+            typeParamsRaw: nameAndRest.typeParamsRaw,
+            typeParamsStart: nameAndRest.typeParamsStart,
+          }),
       typeString,
       typeStart,
       start: line.start,
@@ -94,14 +117,19 @@ function tryParsePhpstanTypeAt(
 function parsePhpstanTypeName(
   rest: string,
   restStart: number,
-): { name: string; initialType: string } {
+): {
+  readonly name: string;
+  readonly typeParamsRaw?: string;
+  readonly typeParamsStart?: number;
+  readonly initialType: string;
+} {
   if (rest === '') {
     throw new PhpstanTypeExtractError(
       'Expected alias name after @phpstan-type',
       restStart,
     );
   }
-  const nameMatch = rest.match(/^([A-Za-z_\\][A-Za-z0-9_\\]*)(?:\s+(.*))?$/su);
+  const nameMatch = rest.match(/^([A-Za-z_\\][A-Za-z0-9_\\]*)(.*)$/su);
   if (!nameMatch) {
     throw new PhpstanTypeExtractError(
       `Invalid alias name in @phpstan-type: ${rest}`,
@@ -115,7 +143,32 @@ function parsePhpstanTypeName(
       restStart,
     );
   }
-  return { name, initialType: nameMatch[2]?.trim() ?? '' };
+  const afterName = nameMatch[2] ?? '';
+  const afterNameStart = restStart + name.length;
+  const split = splitLeadingGenericParams(afterName, afterNameStart);
+  if (split !== null) {
+    return {
+      name,
+      typeParamsRaw: split.rawParams,
+      typeParamsStart: afterNameStart + 1,
+      initialType: stripLeadingEquals(split.after),
+    };
+  }
+  if (afterName !== '' && !/^\s/u.test(afterName)) {
+    throw new PhpstanTypeExtractError(
+      `Invalid alias name in @phpstan-type: ${rest}`,
+      restStart,
+    );
+  }
+  return { name, initialType: stripLeadingEquals(afterName) };
+}
+
+function stripLeadingEquals(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('=')) {
+    return trimmed.slice(1).trim();
+  }
+  return trimmed;
 }
 
 /**
@@ -202,11 +255,10 @@ function findTypeBodyStart(
     const needle = `@phpstan-type ${aliasName}`;
     const needleAt = line.content.indexOf(needle);
     if (needleAt >= 0) {
-      let i = needleAt + needle.length;
-      while (i < line.content.length && /\s/u.test(line.content[i])) {
-        i++;
+      const bodyAt = line.content.indexOf(initialType, needleAt + needle.length);
+      if (bodyAt >= 0) {
+        return line.contentStart + bodyAt;
       }
-      return line.contentStart + i;
     }
   }
 
@@ -226,53 +278,10 @@ function findTypeBodyStart(
   return line.contentStart;
 }
 
-type DocLine = {
-  readonly content: string;
-  /** Absolute start of the raw source line. */
-  readonly start: number;
-  readonly end: number;
-  /** Absolute start of {@link content} within the original source. */
-  readonly contentStart: number;
-};
-
-function splitDocblockLines(source: string, baseOffset = 0): DocLine[] {
-  const lines: DocLine[] = [];
-  let offset = 0;
-  const rawLines = source.split('\n');
-
-  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex++) {
-    const raw = rawLines[lineIndex];
-    const lineStart = baseOffset + offset;
-    let contentStart = lineStart;
-    let content = raw;
-
-    if (lineIndex === 0) {
-      const prefix = raw.match(/^\/\*+\s?/u)?.[0] ?? '';
-      contentStart = lineStart + prefix.length;
-      content = raw.slice(prefix.length);
-    }
-    if (lineIndex === rawLines.length - 1) {
-      content = content.replace(/\*+\/\s*$/u, '');
-    }
-
-    lines.push({
-      content,
-      start: lineStart,
-      end: lineStart + raw.length,
-      contentStart,
-    });
-    offset += raw.length + 1;
-  }
-
-  return lines;
-}
-
-function stripDocLinePrefix(line: string): string {
-  return line.replace(/^\s*\*+\s?/u, '');
-}
-
-function normalizeTypeString(typeString: string): string {
-  return typeString.replaceAll(/\s+/gu, ' ').trim();
+/** Format a single `@phpstan-type` PHPDoc line (without leading ` * `). */
+export function formatPhpstanTypeTag(alias: PhpstanTypeAlias): string {
+  const params = alias.typeParamsString ?? '';
+  return `@phpstan-type ${alias.name}${params} ${alias.typeString}`;
 }
 
 /** PHPDoc block of `@phpstan-type` lines for prepending to generated PHP. */
@@ -282,8 +291,6 @@ export function formatPhpstanTypeAliasesBlock(
   if (aliases.length === 0) {
     return '';
   }
-  const lines = aliases.map(
-    (alias) => ` * @phpstan-type ${alias.name} ${alias.typeString}`,
-  );
+  const lines = aliases.map((alias) => ` * ${formatPhpstanTypeTag(alias)}`);
   return `/**\n${lines.join('\n')}\n */\n\n`;
 }

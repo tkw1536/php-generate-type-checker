@@ -9,6 +9,10 @@ import { parseTypes } from './index.ts';
 export type InputTypeEntry = {
   /** Alias from `@phpstan-type`, or `null` for plain type expressions. */
   readonly name: string | null;
+  /** Raw inner text of `<T1, T2>` for generic `@phpstan-type` aliases. */
+  readonly typeParamsRaw?: string;
+  /** Absolute start of {@link typeParamsRaw} in the original source. */
+  readonly typeParamsStart?: number;
   readonly typeString: string;
   /** Absolute start of {@link typeString} in the original source (parse error base). */
   readonly typeStart: number;
@@ -39,15 +43,7 @@ export function extractInputTypes(source: string): InputTypeEntry[] {
         i,
         seenNames,
       );
-      parts.push(
-        fromComment.map((def) => ({
-          name: def.name,
-          typeString: def.typeString,
-          typeStart: def.typeStart,
-          start: def.start,
-          end: def.end,
-        })),
-      );
+      parts.push(fromComment.map((def) => phpstanDefToInputEntry(def)));
       i = commentEnd;
       plainStart = i;
       continue;
@@ -63,6 +59,27 @@ export function extractInputTypes(source: string): InputTypeEntry[] {
   }
 
   return entries;
+}
+
+function phpstanDefToInputEntry(def: PhpstanTypeDef): InputTypeEntry {
+  if (def.typeParamsRaw === undefined) {
+    return {
+      name: def.name,
+      typeString: def.typeString,
+      typeStart: def.typeStart,
+      start: def.start,
+      end: def.end,
+    };
+  }
+  return {
+    name: def.name,
+    typeParamsRaw: def.typeParamsRaw,
+    typeParamsStart: def.typeParamsStart,
+    typeString: def.typeString,
+    typeStart: def.typeStart,
+    start: def.start,
+    end: def.end,
+  };
 }
 
 /** Named `@phpstan-type` aliases only (drops plain type expressions). */

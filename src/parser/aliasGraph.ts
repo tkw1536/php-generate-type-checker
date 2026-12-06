@@ -21,19 +21,18 @@ export type AliasGraphDef = {
 };
 
 /**
- * Find per-alias cycle errors and transitive dependency failures without aborting unrelated aliases.
+ * Find per-alias unguarded cycle errors and transitive dependency failures.
+ * Cycles that cross a structural container (array, collection, shape) are valid guarded recursion.
  */
 export function findAliasGraphErrors(
   defs: readonly AliasGraphDef[],
   initialFailedNames: ReadonlySet<string> = new Set(),
 ): ReadonlyMap<string, TypeAliasResolveError> {
-  const { graph, typeStartByName } = buildAliasDependencyGraph(
-    defs,
-    initialFailedNames,
-  );
+  const { allGraph, unguardedGraph, typeStartByName } =
+    buildAliasDependencyGraphs(defs, initialFailedNames);
   const errors = new Map<string, TypeAliasResolveError>();
   for (const def of defs) {
-    if (canReachSelf(def.name, graph)) {
+    if (canReachSelf(def.name, unguardedGraph)) {
       errors.set(
         def.name,
         new TypeAliasResolveError(
@@ -46,7 +45,7 @@ export function findAliasGraphErrors(
   }
   propagateAliasGraphFailures(
     defs,
-    graph,
+    allGraph,
     typeStartByName,
     initialFailedNames,
     errors,
@@ -54,15 +53,31 @@ export function findAliasGraphErrors(
   return errors;
 }
 
-function buildAliasDependencyGraph(
+/** Return the set of alias names that participate in any cycle (direct or mutual). */
+export function findRecursiveAliases(
+  defs: readonly AliasGraphDef[],
+): ReadonlySet<string> {
+  const { allGraph } = buildAliasDependencyGraphs(defs, new Set());
+  const recursive = new Set<string>();
+  for (const def of defs) {
+    if (canReachSelf(def.name, allGraph)) {
+      recursive.add(def.name);
+    }
+  }
+  return recursive;
+}
+
+function buildAliasDependencyGraphs(
   defs: readonly AliasGraphDef[],
   initialFailedNames: ReadonlySet<string>,
 ): {
-  readonly graph: Map<string, Set<string>>;
+  readonly allGraph: Map<string, Set<string>>;
+  readonly unguardedGraph: Map<string, Set<string>>;
   readonly typeStartByName: Map<string, number>;
 } {
   const allNames = new Set<string>(initialFailedNames);
-  const graph = new Map<string, Set<string>>();
+  const allGraph = new Map<string, Set<string>>();
+  const unguardedGraph = new Map<string, Set<string>>();
   const typeStartByName = new Map<string, number>();
   for (const def of defs) {
     allNames.add(def.name);
@@ -71,9 +86,10 @@ function buildAliasDependencyGraph(
     }
   }
   for (const def of defs) {
-    graph.set(def.name, collectNamedAliasReferences(def.ast, allNames));
+    allGraph.set(def.name, collectNamedAliasReferences(def.ast, allNames));
+    unguardedGraph.set(def.name, collectUnguardedAliasReferences(def.ast, allNames));
   }
-  return { graph, typeStartByName };
+  return { allGraph, unguardedGraph, typeStartByName };
 }
 
 function propagateAliasGraphFailures(
@@ -166,6 +182,36 @@ function canReachSelf(
   return false;
 }
 
+/** Collect alias names referenced without crossing a structural container (unguarded edges). */
+function collectUnguardedAliasReferences(
+  node: TypeNode,
+  aliasNames: ReadonlySet<string>,
+): Set<string> {
+  const out = new Set<string>();
+  walkUnguardedAliasReferences(node, aliasNames, out);
+  return out;
+}
+
+function walkUnguardedAliasReferences(
+  node: TypeNode,
+  aliasNames: ReadonlySet<string>,
+  out: Set<string>,
+): void {
+  if (node.kind === 'named' && isBareAliasReference(node.name, aliasNames)) {
+    out.add(node.name);
+    return;
+  }
+  if (node.kind === 'generic' && isBareAliasReference(node.name, aliasNames)) {
+    out.add(node.name);
+    return;
+  }
+  if (node.kind === 'union' || node.kind === 'intersection') {
+    for (const member of node.types) {
+      walkUnguardedAliasReferences(member, aliasNames, out);
+    }
+  }
+}
+
 export function collectNamedAliasReferences(
   node: TypeNode,
   aliasNames: ReadonlySet<string>,
@@ -180,45 +226,47 @@ function walkNamedAliasReferences(
   aliasNames: ReadonlySet<string>,
   out: Set<string>,
 ): void {
-  if (node.kind === 'named' && isBareAliasReference(node.name, aliasNames)) {
-    out.add(node.name);
-    return;
-  }
-
   switch (node.kind) {
-    case 'keyword':
     case 'named':
+      if (isBareAliasReference(node.name, aliasNames)) {
+        out.add(node.name);
+      }
+      break;
+    case 'keyword':
     case 'literal':
     case 'range':
     case 'unsupported':
     case 'callable':
-      return;
+      break;
     case 'array':
       walkNamedAliasReferences(node.value, aliasNames, out);
-      return;
+      break;
     case 'union':
     case 'intersection':
       for (const member of node.types) {
         walkNamedAliasReferences(member, aliasNames, out);
       }
-      return;
+      break;
     case 'collection':
       if ('key' in node) {
         walkNamedAliasReferences(node.key, aliasNames, out);
       }
       walkNamedAliasReferences(node.value, aliasNames, out);
-      return;
+      break;
     case 'shape':
       for (const field of node.fields) {
         walkNamedAliasReferences(field.value, aliasNames, out);
       }
       walkShapeRestAliasReferences(node, aliasNames, out);
-      return;
+      break;
     case 'generic':
+      if (isBareAliasReference(node.name, aliasNames)) {
+        out.add(node.name);
+      }
       for (const arg of node.typeArgs) {
         walkNamedAliasReferences(arg, aliasNames, out);
       }
-      return;
+      break;
     default:
       throw new Error('never reached');
   }
@@ -229,22 +277,15 @@ function walkShapeRestAliasReferences(
   aliasNames: ReadonlySet<string>,
   out: Set<string>,
 ): void {
-  if (node.rest === undefined) {
+  if (node.rest === undefined || node.rest.kind === 'any') {
     return;
   }
-  switch (node.rest.kind) {
-    case 'any':
-      return;
-    case 'values':
-      walkNamedAliasReferences(node.rest.value, aliasNames, out);
-      return;
-    case 'entries':
-      walkNamedAliasReferences(node.rest.key, aliasNames, out);
-      walkNamedAliasReferences(node.rest.value, aliasNames, out);
-      return;
-    default:
-      throw new Error('never reached');
+  if (node.rest.kind === 'values') {
+    walkNamedAliasReferences(node.rest.value, aliasNames, out);
+    return;
   }
+  walkNamedAliasReferences(node.rest.key, aliasNames, out);
+  walkNamedAliasReferences(node.rest.value, aliasNames, out);
 }
 
 export function isBareAliasReference(

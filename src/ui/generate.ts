@@ -52,7 +52,8 @@ export function runGenerate(panels: OutputPanelSet): void {
   }
 
   syncDocblockOptions(hasPhpstanTypeAliases(result.entries));
-  panels.type.setEntries(result.entries, typeString);
+  const failedIndices = new Set(result.failures.map((f) => f.index));
+  panels.type.setEntries(result.entries, typeString, failedIndices);
 
   const errorCount = result.failures.length;
   panels.errors.setErrors(result.failures, typeString);

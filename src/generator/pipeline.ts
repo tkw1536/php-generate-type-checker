@@ -12,12 +12,17 @@ import { optimize as optimizeIr } from './optimizer/index.ts';
 import type { OptimizeResult } from './optimizer/stats/types.ts';
 import {
   DEFAULT_CHECKER_OUTPUT,
+  normalizeEmitAliasesMode,
+  type EmitAliasesMode,
   type GenerateCheckerOptions,
 } from './options.ts';
 import {
+  phpstanAliasesByProgramName,
+  phpstanAliasesFromPrepared,
+} from './pipeline.aliases.ts';
+import {
   effectiveAstForOptions,
   partitionParsedEntries,
-  phpstanAliasesFromPrepared,
   prepareEntriesForBuild,
   propagateBuildFailures,
   tryBuildPreparedEntries,
@@ -33,8 +38,12 @@ export type BuildResult = {
   readonly typesByName: Readonly<Record<string, TypeNode>>;
   /** Assert doc text per entry function name (from input types). */
   readonly docStringsByName?: Readonly<Record<string, string>>;
-  /** `@phpstan-type` alias definitions for optional re-emission. */
+  /** `@phpstan-type` alias definitions for top-of-output re-emission. */
   readonly phpstanTypeAliases?: readonly PhpstanTypeAlias[];
+  /** Per-program `@phpstan-type` alias definitions for `local` re-emission. */
+  readonly phpstanTypeAliasesByName?: Readonly<
+    Record<string, readonly PhpstanTypeAlias[]>
+  >;
   /** Per-entry parse or codegen failures (empty when all entries succeeded). */
   readonly failures: readonly EntryFailure[];
 };
@@ -43,9 +52,12 @@ export type RenderCheckerInput = GenerateCheckerOptions & {
   readonly typeString: string;
   readonly typesByName: Readonly<Record<string, TypeNode>>;
   readonly docStringsByName?: Readonly<Record<string, string>>;
-  /** When true, prepend a PHPDoc block of {@link phpstanTypeAliases} to the output. */
-  readonly emitPhpstanTypeAliases?: boolean;
+  /** Where to re-emit input `@phpstan-type` aliases (`'none'`, `'local'`, `'top'`, or boolean). */
+  readonly emitPhpstanTypeAliases?: EmitAliasesMode | boolean;
   readonly phpstanTypeAliases?: readonly PhpstanTypeAlias[];
+  readonly phpstanTypeAliasesByName?: Readonly<
+    Record<string, readonly PhpstanTypeAlias[]>
+  >;
 };
 
 /**
@@ -67,37 +79,44 @@ export function buildEntries(
 
   const firstPass = tryBuildPreparedEntries(prepared, options);
   const failedIndices = new Set<number>(firstPass.failedIndices);
-  const failedAliases = collectFailedAliasNames(firstPass.failures, failuresByIndex);
+  const failedAliases = collectFailedAliasNames(
+    firstPass.failures,
+    firstPass.genericOnlyIndices,
+    failuresByIndex,
+  );
   propagateBuildFailures(prepared, failedIndices, failedAliases, failuresByIndex, options);
 
   const surviving = prepared.filter((entry) => !failedIndices.has(entry.index));
   if (surviving.length === 0) {
     return emptyBuildResult(failuresByIndex);
   }
-
-  // Rebuild cleanly when any entry failed so no orphan helpers from failed entries remain in IR.
+  const contextEntries = prepared.filter(
+    (e) => !failedIndices.has(e.index) || firstPass.genericOnlyIndices.has(e.index),
+  );
   const finalBuild =
     failedIndices.size === 0
       ? firstPass
-      : tryBuildPreparedEntries(surviving, options);
-
+      : tryBuildPreparedEntries(surviving, options, contextEntries);
+  const typesByName = finalBuild.builder.getTypesByName();
   return {
     ir: finalBuild.builder.build(),
-    typesByName: finalBuild.builder.getTypesByName(),
+    typesByName,
     docStringsByName: finalBuild.docStringsByName,
-    phpstanTypeAliases: phpstanAliasesFromPrepared(surviving),
+    phpstanTypeAliases: phpstanAliasesFromPrepared(surviving, contextEntries),
+    phpstanTypeAliasesByName: phpstanAliasesByProgramName(surviving, contextEntries, typesByName),
     failures: sortedFailures(failuresByIndex),
   };
 }
 
 function collectFailedAliasNames(
   failures: readonly EntryFailure[],
+  genericOnlyIndices: ReadonlySet<number>,
   failuresByIndex: Map<number, EntryFailure>,
 ): Set<string> {
   const names = new Set<string>();
   for (const failure of failures) {
     failuresByIndex.set(failure.index, failure);
-    if (failure.aliasName !== null) {
+    if (failure.aliasName !== null && !genericOnlyIndices.has(failure.index)) {
       names.add(failure.aliasName);
     }
   }
@@ -189,12 +208,15 @@ export function renderChecker(
     docsByName[firstEntry] ??
     input.typeString.trim().replaceAll('*/', '* /');
 
-  const aliasesToEmit =
-    input.emitPhpstanTypeAliases === true &&
+  const aliasMode = normalizeEmitAliasesMode(input.emitPhpstanTypeAliases);
+  const topAliases =
+    aliasMode === 'top' &&
     input.phpstanTypeAliases !== undefined &&
     input.phpstanTypeAliases.length > 0
       ? input.phpstanTypeAliases
       : undefined;
+  const localAliasesByName =
+    aliasMode === 'local' ? input.phpstanTypeAliasesByName : undefined;
 
   const mode = input.output ?? DEFAULT_CHECKER_OUTPUT;
   const isClassOutput = mode !== 'function';
@@ -203,12 +225,13 @@ export function renderChecker(
     ...input,
     entryDocType,
     docsByName,
-    // Class modes own the alias block (merged with class PHPDoc when verbose).
-    classPhpstanTypeAliases: isClassOutput ? aliasesToEmit : undefined,
+    // Class modes own the top alias block (merged with class PHPDoc when verbose).
+    classPhpstanTypeAliases: isClassOutput ? topAliases : undefined,
+    localPhpstanTypeAliasesByName: localAliasesByName,
   });
 
-  if (!isClassOutput && aliasesToEmit !== undefined) {
-    return formatPhpstanTypeAliasesBlock(aliasesToEmit) + php;
+  if (!isClassOutput && topAliases !== undefined) {
+    return formatPhpstanTypeAliasesBlock(topAliases) + php;
   }
 
   return php;

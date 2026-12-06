@@ -56,21 +56,22 @@
                 <span id="help-verbose-phpdoc" class="visually-hidden">When on, each checker gets a multi-line PHPDoc with a summary, @param, @return, and @phpstan-assert-if-true. When off (default), only the one-line assert comment is emitted.</span>
               </div>
               <div class="panel-footer-option-row generate-docblock-option" hidden>
-                <label class="panel-footer-option" for="generate-emit-aliases">
-                  <input
-                    type="checkbox"
-                    id="generate-emit-aliases"
-                  >
-                  <span>Re-Emit input aliases</span>
+                <label class="panel-footer-emit" for="generate-emit-aliases">
+                  <span id="emit-aliases-label" class="panel-footer-emit-label">Emit aliases</span>
+                  <select id="generate-emit-aliases" class="panel-footer-select" aria-labelledby="emit-aliases-label">
+                    <option value="none" selected>None</option>
+                    <option value="local">Local</option>
+                    <option value="top">Top</option>
+                  </select>
                 </label>
                 <button
                   type="button"
                   class="option-help"
-                  aria-label="Help: Re-Emit input aliases"
+                  aria-label="Help: Emit aliases"
                   aria-describedby="help-emit-aliases"
-                  data-tooltip="When on, re-emits the @phpstan-type definitions at the top of the generated PHP output."
+                  data-tooltip="Controls where input @phpstan-type aliases are re-emitted: None omits them, Local puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class."
                 >?</button>
-                <span id="help-emit-aliases" class="visually-hidden">When on, re-emits the @phpstan-type definitions at the top of the generated PHP output.</span>
+                <span id="help-emit-aliases" class="visually-hidden">Controls where input @phpstan-type aliases are re-emitted: None omits them, Local puts referenced aliases inside each function or method PHPDoc (PHPStan 2.4+), and Top puts one shared block at the top of the output or class.</span>
               </div>
             </div>
             <div class="panel-footer-options">
@@ -105,9 +106,9 @@
                   class="option-help"
                   aria-label="Help: Inline aliases"
                   aria-describedby="help-resolve-aliases"
-                  data-tooltip="When on, @phpstan-type cross-references are inlined into each alias body. When off (default), they stay as named references and call the matching entry checker."
+                  data-tooltip="When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker."
                 >?</button>
-                <span id="help-resolve-aliases" class="visually-hidden">When on, @phpstan-type cross-references are inlined into each alias body. When off (default), they stay as named references and call the matching entry checker.</span>
+                <span id="help-resolve-aliases" class="visually-hidden">When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker.</span>
               </div>
             </div>
             <div class="panel-footer-options">

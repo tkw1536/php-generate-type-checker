@@ -68,6 +68,18 @@ export const TYPE_EXAMPLES: readonly TypeExample[] = [
  */`,
   },
   {
+    label: 'PHPStan 2.4 (recursive & generic)',
+    type: `/**
+ * @phpstan-type Node<T> array{
+ *   data: T,
+ *   children: list<Node<T>>
+ * }
+ * @phpstan-type StringNode Node<string>
+ * @phpstan-type NestedMap array<string, string|NestedMap>
+ * @phpstan-type ServiceMap class-string-map<T of \\stdClass, T>
+ */`,
+  },
+  {
     label: 'Query string map',
     type: 'array<string, string>',
   },

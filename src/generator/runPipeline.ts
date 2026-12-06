@@ -4,13 +4,17 @@ import {
   type ParsedCheckerEntry,
 } from '../parser/parseInput.ts';
 import type { TraceStep } from './optimizer/trace/types.ts';
-import type { GenerateCheckerOptions } from './options.ts';
+import {
+  normalizeEmitAliasesMode,
+  type EmitAliasesMode,
+  type GenerateCheckerOptions,
+} from './options.ts';
 import { buildEntries, optimize, renderChecker } from './pipeline.ts';
 import type { EntryFailure } from './pipeline.entries.ts';
 
 /** Same option bag as `generateChecker`; local to avoid importing `index`. */
 type PipelineOptions = GenerateCheckerOptions & {
-  readonly emitPhpstanTypeAliases?: boolean;
+  readonly emitPhpstanTypeAliases?: EmitAliasesMode | boolean;
   readonly resolveAliases?: boolean;
 };
 
@@ -51,9 +55,10 @@ export function runGeneratePipeline(
         typesByName: built.typesByName,
         docStringsByName: built.docStringsByName,
         phpstanTypeAliases: built.phpstanTypeAliases,
-        emitPhpstanTypeAliases:
-          hasPhpstanTypeAliases(entries) &&
-          options?.emitPhpstanTypeAliases === true,
+        phpstanTypeAliasesByName: built.phpstanTypeAliasesByName,
+        emitPhpstanTypeAliases: hasPhpstanTypeAliases(entries)
+          ? normalizeEmitAliasesMode(options?.emitPhpstanTypeAliases)
+          : 'none',
       })
     : '';
 

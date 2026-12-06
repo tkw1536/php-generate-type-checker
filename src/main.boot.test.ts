@@ -43,7 +43,7 @@ async function restoresControlsFromUrlFragment(): Promise<void> {
     unsafeStringArrayKeys: true,
     sealArrayShapes: true,
     emit: 'public_static',
-    emitAliases: false,
+    emitAliases: 'none',
     resolveAliases: false,
     input: 'int',
   });

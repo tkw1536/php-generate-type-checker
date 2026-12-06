@@ -7,7 +7,7 @@ describe('parseCliArgs', () => {
     expect(args.optimize).toBe(true);
     expect(args.emit).toBe('function');
     expect(args.verbosePhpdoc).toBe(false);
-    expect(args.emitAliases).toBe(false);
+    expect(args.emitAliases).toBe('none');
     expect(args.resolveAliases).toBe(false);
     expect(args.sealArrayShapes).toBe(false);
     expect(args.unsafeStringArrayKeys).toBe(false);

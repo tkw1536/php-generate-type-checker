@@ -45,12 +45,23 @@ export function emitStatements(
     case 'unsupported':
     case 'callable':
       return emitUncheckable(type);
-    case 'generic':
-      // Includes trait-string<…>, which must fail via classStringGenericBoolean.
-      if (isClassStringLikeGenericName(type.name)) {
+    case 'generic': {
+      const resolved = ctx.resolveGenericAlias(type);
+      if (resolved !== null) {
+        if (resolved.kind === 'program') {
+          return [failIfStmt(callCheckerExpr(resolved.name, subject))];
+        }
+        return ctx.emitStatements(resolved.ast, subject, opts);
+      }
+      // Includes trait-string<…>, which must fail via classStringGenericBoolean, and new<T>.
+      if (
+        isClassStringLikeGenericName(type.name) ||
+        isBoundNewTemplate(ctx, type)
+      ) {
         return emitAtomicStatements(ctx, type, subject);
       }
       return emitUncheckable(type);
+    }
     case 'union':
       return emitUnion(ctx, type, subject);
     case 'intersection':
@@ -73,6 +84,17 @@ export function emitStatements(
     default:
       throw new Error('never reached');
   }
+}
+
+function isBoundNewTemplate(
+  ctx: EmitCtx,
+  type: Extract<TypeNode, { kind: 'generic' }>,
+): boolean {
+  if (type.name.toLowerCase() !== 'new' || type.typeArgs.length !== 1) {
+    return false;
+  }
+  const arg = type.typeArgs[0];
+  return arg.kind === 'named' && ctx.getKeyTemplate(arg.name) !== undefined;
 }
 
 function emitUncheckable(

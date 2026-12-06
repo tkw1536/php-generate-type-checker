@@ -2,6 +2,7 @@ import type { TypeNode } from '../parser/ast.ts';
 import { formatType } from '../parser/format.ts';
 import { generateExamples } from './generate.ts';
 import { generateNonExamples } from './generate.non.ts';
+import type { ExampleAliasContext } from './inlineAliases.ts';
 import { unresolvedNamedTypes } from './named.ts';
 import { renderPhpValue } from './render.ts';
 
@@ -67,11 +68,19 @@ export function renameExampleHarness(body: string, index: number): string {
 }
 
 /** Rendered PHP expressions for UI / Copy (empty when none). */
-export function exampleExpressions(ast: TypeNode): readonly string[] {
-  return generateExamples(ast).map((value) => renderPhpValue(value));
+export function exampleExpressions(
+  ast: TypeNode,
+  aliases?: ExampleAliasContext,
+): readonly string[] {
+  return generateExamples(ast, aliases).map((value) => renderPhpValue(value));
 }
 
 /** Rendered PHP counterexample expressions for UI / Copy (empty when none). */
-export function counterexampleExpressions(ast: TypeNode): readonly string[] {
-  return generateNonExamples(ast).map((value) => renderPhpValue(value));
+export function counterexampleExpressions(
+  ast: TypeNode,
+  aliases?: ExampleAliasContext,
+): readonly string[] {
+  return generateNonExamples(ast, aliases).map((value) =>
+    renderPhpValue(value),
+  );
 }

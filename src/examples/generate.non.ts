@@ -1,3 +1,4 @@
+import { instantiateGenericAliasAst } from '../generator/builder/genericAlias.ts';
 import type { TypeNode } from '../parser/ast.ts';
 import {
   nonExamplesForListLike,
@@ -11,25 +12,36 @@ import {
   takeUnique,
   withoutPositives,
 } from './generate.util.ts';
+import type { ExampleAliasContext } from './inlineAliases.ts';
 import { WRONG_KIND_POOL } from './pools.ts';
 import { phpString, type PhpValue } from './phpValue.ts';
 
 /** Soft cap after dedupe per type (same as positives). */
 const MAX_EXAMPLES = 8;
 
+/** Maximum unfolding depth for recursive / generic alias counterexample generation. */
+const MAX_ALIAS_DEPTH = 2;
+
 /**
  * Generate concrete PHP counterexamples for a type AST.
  * Returns an empty list when none are available (e.g. `mixed`).
  */
-export function generateNonExamples(ast: TypeNode): readonly PhpValue[] {
-  const positives = generateExamples(ast);
+export function generateNonExamples(
+  ast: TypeNode,
+  aliases?: ExampleAliasContext,
+): readonly PhpValue[] {
+  const positives = generateExamples(ast, aliases);
   return takeUnique(
-    withoutPositives(generateNonRaw(ast), positives),
+    withoutPositives(generateNonRaw(ast, aliases, MAX_ALIAS_DEPTH), positives),
     MAX_EXAMPLES,
   );
 }
 
-function generateNonRaw(ast: TypeNode): readonly PhpValue[] {
+function generateNonRaw(
+  ast: TypeNode,
+  aliases: ExampleAliasContext | undefined,
+  depth: number,
+): readonly PhpValue[] {
   switch (ast.kind) {
     case 'keyword':
       return nonExamplesForKeyword(ast.keyword);
@@ -38,24 +50,44 @@ function generateNonRaw(ast: TypeNode): readonly PhpValue[] {
     case 'range':
       return nonExamplesForRange(ast.min, ast.max);
     case 'named':
+      return nonExamplesForNamedAlias(ast.name, aliases, depth);
     case 'unsupported':
     case 'callable':
       return WRONG_KIND_POOL;
     case 'intersection':
-      return nonExamplesForIntersection(ast.types);
+      return nonExamplesForIntersection(ast.types, aliases, depth);
     case 'generic':
-      return nonExamplesForGeneric(ast.name, ast.typeArgs);
+      return nonExamplesForGeneric(ast, aliases, depth);
     case 'union':
-      return nonExamplesForUnion(ast.types);
+      return nonExamplesForUnion(ast.types, aliases, depth);
     case 'array':
       return nonExamplesForListLike(ast.value, false);
     case 'collection':
       return nonExamplesForCollection(ast);
     case 'shape':
-      return nonExamplesForShape(ast, generateExamples, generateNonExamples);
+      return nonExamplesForShape(
+        ast,
+        (child) => generateExamples(child, aliases),
+        (child) => generateNonExamples(child, aliases),
+      );
     default:
       throw new Error('never reached');
   }
+}
+
+function nonExamplesForNamedAlias(
+  name: string,
+  aliases: ExampleAliasContext | undefined,
+  depth: number,
+): readonly PhpValue[] {
+  const target = aliases?.aliases.get(name);
+  if (target === undefined) {
+    return WRONG_KIND_POOL;
+  }
+  if (depth <= 0) {
+    return [];
+  }
+  return generateNonRaw(target, aliases, depth - 1);
 }
 
 function nonExamplesForLiteral(
@@ -90,10 +122,23 @@ function nonExamplesForRange(
 }
 
 function nonExamplesForGeneric(
-  name: string,
-  typeArgs: readonly TypeNode[],
+  ast: Extract<TypeNode, { readonly kind: 'generic' }>,
+  aliases: ExampleAliasContext | undefined,
+  depth: number,
 ): readonly PhpValue[] {
-  const lower = name.toLowerCase();
+  const genericDef = aliases?.genericAliases.get(ast.name);
+  if (genericDef !== undefined) {
+    if (depth <= 0) {
+      return [];
+    }
+    try {
+      const instantiated = instantiateGenericAliasAst(ast, genericDef);
+      return generateNonRaw(instantiated, aliases, depth - 1);
+    } catch {
+      return [];
+    }
+  }
+  const lower = ast.name.toLowerCase();
   if (
     lower === 'class-string' ||
     lower === 'interface-string' ||
@@ -101,7 +146,7 @@ function nonExamplesForGeneric(
     lower === 'enum-string' ||
     lower === 'callable-string'
   ) {
-    if (typeArgs.length > 0) {
+    if (ast.typeArgs.length > 0) {
       return WRONG_KIND_POOL;
     }
     return [
@@ -114,8 +159,14 @@ function nonExamplesForGeneric(
 }
 
 /** Counterexample of a union = counterexample of every arm. */
-function nonExamplesForUnion(types: readonly TypeNode[]): readonly PhpValue[] {
-  return intersectByRender(types.map((arm) => generateNonRaw(arm)));
+function nonExamplesForUnion(
+  types: readonly TypeNode[],
+  aliases: ExampleAliasContext | undefined,
+  depth: number,
+): readonly PhpValue[] {
+  return intersectByRender(
+    types.map((arm) => generateNonRaw(arm, aliases, depth)),
+  );
 }
 
 /**
@@ -124,14 +175,16 @@ function nonExamplesForUnion(types: readonly TypeNode[]): readonly PhpValue[] {
  */
 function nonExamplesForIntersection(
   types: readonly TypeNode[],
+  aliases: ExampleAliasContext | undefined,
+  depth: number,
 ): readonly PhpValue[] {
   const objectArm = stdClassObjectIntersectionArm(types);
   if (objectArm !== null) {
-    return generateNonRaw(objectArm);
+    return generateNonRaw(objectArm, aliases, depth);
   }
   const out: PhpValue[] = [];
   for (const arm of types) {
-    out.push(...generateNonRaw(arm));
+    out.push(...generateNonRaw(arm, aliases, depth));
   }
   return out;
 }
@@ -177,6 +230,9 @@ function stdClassObjectIntersectionArm(
 function nonExamplesForCollection(
   ast: Extract<TypeNode, { readonly kind: 'collection' }>,
 ): readonly PhpValue[] {
+  if ('key' in ast && ast.keyTemplate !== undefined) {
+    return [];
+  }
   const nonEmpty =
     ast.keyword === 'non-empty-array' ||
     ast.keyword === 'non-empty-list' ||

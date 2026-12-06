@@ -10,6 +10,8 @@ export type RenderPhpOptions = {
   readonly useSelfCalls?: boolean;
   /** IR temp id → PHP name from {@link assignTempNames}. */
   readonly tempNames?: ReadonlyMap<number, string>;
+  /** Optional callee rename map (e.g. single-entry `mainFunctionName` override). */
+  readonly renameCalls?: ReadonlyMap<string, string>;
 };
 
 /** PHP scalar keywords in generated checker output. */
@@ -145,7 +147,8 @@ export function renderExpr(expr: Expr, opts: RenderPhpOptions = {}): string {
       return `${renderArg(expr.subject, opts)} instanceof ${expr.className}`;
     case 'call_checker': {
       const path = renderValueRef(expr.subject, opts.tempNames);
-      const name = opts.useSelfCalls === true ? `self::${expr.name}` : expr.name;
+      const target = opts.renameCalls?.get(expr.name) ?? expr.name;
+      const name = opts.useSelfCalls === true ? `self::${target}` : target;
       return `${name}(${path})`;
     }
     default:

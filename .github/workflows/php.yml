@@ -7,7 +7,7 @@ on:
 # Bump these to change tool versions for this check.
 env:
   PHP_VERSION: '8.4'
-  PHPSTAN_VERSION: '2.3.2'
+  PHPSTAN_VERSION: '2.4.0'
 
 jobs:
   check:

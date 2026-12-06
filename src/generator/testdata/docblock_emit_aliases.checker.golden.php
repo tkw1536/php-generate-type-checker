@@ -132,3 +132,45 @@ class TypeChecker
 }
 }
 // @gtc-golden-end
+
+// @gtc-golden-begin {"input":"/**\n * Recursive and generic aliases (PHPStan 2.4+).\n *\n * @phpstan-type Nested array<string, string|Nested>\n * @phpstan-type Box<T> array{value: T}\n * @phpstan-type IntBox Box<int>\n */","output":"public_static","emitPhpstanTypeAliases":true}
+namespace Golden\h186f37021c93 {
+/**
+ * @phpstan-type Nested array<string, string|Nested>
+ * @phpstan-type Box<T> array{value: T}
+ * @phpstan-type IntBox Box<int>
+ */
+class TypeChecker
+{
+    /** @phpstan-assert-if-true Nested $value */
+    public static function isNested(mixed $value): bool
+    {
+        if (!is_array($value)) {
+            return false;
+        }
+        foreach ($value as $key => $item) {
+            if (
+                !is_string($key) ||
+                (
+                    !is_string($item) &&
+                    !self::isNested($item)
+                )
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @phpstan-assert-if-true IntBox $value */
+    public static function isIntBox(mixed $value): bool
+    {
+        return (
+            is_array($value) &&
+            array_key_exists('value', $value) &&
+            is_int($value['value'])
+        );
+    }
+}
+}
+// @gtc-golden-end

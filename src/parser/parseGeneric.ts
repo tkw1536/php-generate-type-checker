@@ -42,6 +42,20 @@ export function parseGeneric(host: GenericParseHost, name: string): TypeNode {
     return node;
   }
 
+  const lowerName = name.toLowerCase();
+  const templatedKeyword =
+    lowerName === 'class-string-map'
+      ? 'class-string-map'
+      : keyword === 'array' || keyword === 'non-empty-array'
+        ? keyword
+        : null;
+  if (templatedKeyword !== null) {
+    const templated = tryParseKeyTemplatedCollection(host, templatedKeyword);
+    if (templated !== null) {
+      return templated;
+    }
+  }
+
   const typeArgs: TypeNode[] = [];
 
   if (!host.check('gt')) {
@@ -59,6 +73,29 @@ export function parseGeneric(host: GenericParseHost, name: string): TypeNode {
   // Builtin generics (e.g. class-string<T>) use the canonical lowercase name;
   // user-defined generics keep the input spelling.
   return { kind: 'generic', name: keyword ?? name, typeArgs };
+}
+
+/** Parse `<T of Bound, V>` for array / non-empty-array / class-string-map key templates. */
+function tryParseKeyTemplatedCollection(
+  host: GenericParseHost,
+  keyword: 'array' | 'non-empty-array' | 'class-string-map',
+): TypeNode | null {
+  const next = host.tokenAt(1);
+  if (
+    !host.check('identifier') ||
+    next?.type !== 'identifier' ||
+    next.value.toLowerCase() !== 'of'
+  ) {
+    return null;
+  }
+  const keyTemplate = host.advance().value;
+  // Consume `of`.
+  host.advance();
+  const key = host.parseUnion();
+  host.expect('comma');
+  const value = host.parseUnion();
+  host.expect('gt');
+  return { kind: 'collection', keyword, key, keyTemplate, value };
 }
 
 /** `int<lower, upper>` / `integer<…>`: bounds are integer literals or `min` / `max` for open sides. */

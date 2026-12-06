@@ -5,7 +5,7 @@
  * invokes every run and exits with the failed-case count.
  */
 import { createHash } from 'node:crypto';
-import { astsWithAliasesInlined } from '../../examples/inlineAliases.ts';
+import { collectExampleAliasContext } from '../../examples/inlineAliases.ts';
 import { unresolvedNamedTypes } from '../../examples/named.ts';
 import {
   counterexampleExpressions,
@@ -100,17 +100,23 @@ export function namespaceIdForRuntimeCase(item) {
 function collectChecks(item, entries, failedIndices) {
   /** @type {EntryChecks[]} */
   const checks = [];
-  const asts = astsWithAliasesInlined(entries);
+  const aliasContext = collectExampleAliasContext(entries);
+  const knownAliases = new Set([
+    ...aliasContext.aliases.keys(),
+    ...aliasContext.genericAliases.keys(),
+  ]);
   for (const [index, entry] of entries.entries()) {
     if (!entry.ok || failedIndices.has(index)) {
       continue;
     }
-    const ast = asts[index];
-    if (ast === null || unresolvedNamedTypes(ast, item.requireClass).length > 0) {
+    const unresolved = unresolvedNamedTypes(entry.ast, item.requireClass).filter(
+      (name) => !knownAliases.has(name),
+    );
+    if (unresolved.length > 0) {
       continue;
     }
-    const examples = exampleExpressions(ast);
-    const counterexamples = counterexampleExpressions(ast);
+    const examples = exampleExpressions(entry.ast, aliasContext);
+    const counterexamples = counterexampleExpressions(entry.ast, aliasContext);
     if (examples.length === 0 && counterexamples.length === 0) {
       continue;
     }

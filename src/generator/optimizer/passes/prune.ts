@@ -28,16 +28,20 @@ export function prunePrograms(
   params: OptimizerParams,
   ctx?: Readonly<OptimizeContext>,
 ): CheckerIR {
-  const referenced = new Set<string>();
-  for (const program of Object.values(ir.programs)) {
-    for (const name of collectCallCheckerNames(program.body)) {
-      referenced.add(name);
-    }
-  }
-
   const keep = new Set<string>(params.neverPrune);
-  for (const name of referenced) {
-    keep.add(name);
+  const stack = [...params.neverPrune];
+  while (stack.length > 0) {
+    const name = stack.pop()!;
+    const program = ir.programs[name];
+    if (program === undefined) {
+      continue;
+    }
+    for (const ref of collectCallCheckerNames(program.body)) {
+      if (!keep.has(ref)) {
+        keep.add(ref);
+        stack.push(ref);
+      }
+    }
   }
 
   let current = ir;

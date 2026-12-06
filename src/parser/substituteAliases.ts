@@ -111,6 +111,9 @@ function substituteCollection(
       kind: 'collection',
       keyword: node.keyword,
       key: sub(node.key),
+      ...(node.keyTemplate === undefined
+        ? {}
+        : { keyTemplate: node.keyTemplate }),
       value: sub(node.value),
     };
   }
@@ -153,6 +156,78 @@ function substituteShapeRest(
         key: substituteAliases(rest.key, aliases, resolvedByName, resolving),
         value: substituteAliases(rest.value, aliases, resolvedByName, resolving),
       };
+    default:
+      throw new Error('never reached');
+  }
+}
+
+/** Substitute bare generic type parameter names in an AST (single-pass, non-recursive). */
+export function substituteTypeParams(
+  node: TypeNode,
+  paramMap: ReadonlyMap<string, TypeNode>,
+): TypeNode {
+  if (paramMap.size === 0) {
+    return node;
+  }
+  return replaceTypeParams(node, paramMap);
+}
+
+function replaceTypeParams(
+  node: TypeNode,
+  paramMap: ReadonlyMap<string, TypeNode>,
+): TypeNode {
+  if (node.kind === 'named' && !node.name.includes('\\')) {
+    const mapped = paramMap.get(node.name);
+    if (mapped !== undefined) {
+      return mapped;
+    }
+  }
+  const sub = (t: TypeNode): TypeNode => replaceTypeParams(t, paramMap);
+  switch (node.kind) {
+    case 'keyword':
+    case 'named':
+    case 'literal':
+    case 'range':
+    case 'unsupported':
+    case 'callable':
+      return node;
+    case 'array':
+      return { kind: 'array', value: sub(node.value) };
+    case 'union':
+      return { kind: 'union', types: node.types.map(sub) };
+    case 'intersection':
+      return { kind: 'intersection', types: node.types.map(sub) };
+    case 'collection':
+      return substituteCollection(node, sub);
+    case 'shape':
+      return {
+        kind: 'shape',
+        keyword: node.keyword,
+        fields: node.fields.map((f) => ({ ...f, value: sub(f.value) })),
+        ...(node.rest === undefined ? {} : { rest: replaceRestParams(node.rest, sub) }),
+      };
+    case 'generic':
+      return {
+        kind: 'generic',
+        name: node.name,
+        typeArgs: node.typeArgs.map(sub),
+      };
+    default:
+      throw new Error('never reached');
+  }
+}
+
+function replaceRestParams(
+  rest: ShapeRest,
+  sub: (t: TypeNode) => TypeNode,
+): ShapeRest {
+  switch (rest.kind) {
+    case 'any':
+      return rest;
+    case 'values':
+      return { kind: 'values', value: sub(rest.value) };
+    case 'entries':
+      return { kind: 'entries', key: sub(rest.key), value: sub(rest.value) };
     default:
       throw new Error('never reached');
   }

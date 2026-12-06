@@ -135,13 +135,19 @@ function emitKeyedEntries(
   >,
   subject: ValueRef,
 ): Block {
+  const isClassStringMap = node.keyword === 'class-string-map';
+  const keyType: TypeNode = isClassStringMap
+    ? { kind: 'generic', name: 'class-string', typeArgs: [node.key] }
+    : node.key;
   return emitForeachKeyed(
     ctx,
     subject,
-    node.key,
+    keyType,
     node.value,
     isNonEmptyKeyword(node.keyword),
     false,
+    node.keyTemplate,
+    isClassStringMap,
   );
 }
 
@@ -179,6 +185,8 @@ function emitForeachKeyed(
   value: TypeNode,
   nonEmpty: boolean,
   skipGuards: boolean,
+  keyTemplate?: string,
+  isClassStringMap = false,
 ): Block {
   const out: Stmt[] = [];
   if (!skipGuards) {
@@ -186,15 +194,24 @@ function emitForeachKeyed(
   }
 
   const valueRef = ctx.freshVar();
-  const keyRef =
-    key !== null && !isMixed(key) ? ctx.freshVar() : null;
+  const needKeyVar =
+    keyTemplate !== undefined || (key !== null && !isMixed(key));
+  const keyRef = needKeyVar ? ctx.freshVar() : null;
   const body: Stmt[] = [];
 
-  if (keyRef !== null && key !== null) {
+  if (keyRef !== null && key !== null && !isMixed(key)) {
     body.push(failIfStmt(ctx.booleanForType(key, keyRef)));
   }
   if (!isMixed(value)) {
-    body.push(...ctx.checkInValueLoop(value, valueRef));
+    const valueBody =
+      keyTemplate !== undefined && keyRef !== null
+        ? ctx.withKeyTemplate(
+            keyTemplate,
+            { keyRef, isClassStringMap },
+            () => ctx.checkInValueLoop(value, valueRef),
+          )
+        : ctx.checkInValueLoop(value, valueRef);
+    body.push(...valueBody);
   }
   out.push(pushForeach(subject, valueRef, keyRef, body));
   return out;
