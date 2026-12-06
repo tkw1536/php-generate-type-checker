@@ -7,6 +7,7 @@ describe('parseCliArgs', () => {
     expect(args.optimize).toBe(true);
     expect(args.emit).toBe('function');
     expect(args.verbosePhpdoc).toBe(false);
+    expect(args.phpHeader).toBe(false);
     expect(args.emitAliases).toBe('local');
     expect(args.resolveAliases).toBe(false);
     expect(args.sealArrayShapes).toBe(false);
@@ -23,13 +24,17 @@ describe('parseCliArgs', () => {
       '--emit',
       'public_static',
       '--verbose-phpdoc',
+      '--php-header',
       'int',
     ]);
     expect(args.optimize).toBe(false);
     expect(args.emit).toBe('public_static');
     expect(args.verbosePhpdoc).toBe(true);
+    expect(args.phpHeader).toBe(true);
   });
+});
 
+describe('parseCliArgs validation', () => {
   it('rejects --type together with --trace', () => {
     expect(() => parseCliArgs(['--type', '--trace', 'int'])).toThrow(
       CliUsageError,

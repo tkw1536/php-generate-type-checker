@@ -39,26 +39,40 @@
           <div class="panel-footer panel-footer--generate">
             <div class="panel-footer-group" role="group" aria-labelledby="footer-group-output">
               <span id="footer-group-output" class="panel-footer-group-title">Output</span>
-              <div class="panel-footer-option-row">
-                <label class="panel-footer-emit" for="generate-output-mode">
-                  <span id="emit-as-label" class="panel-footer-emit-label">Emit as</span>
-                  <select id="generate-output-mode" class="panel-footer-select" aria-labelledby="emit-as-label">
+              <div class="panel-footer-grid-2">
+                <div class="panel-footer-option-row">
+                  <select id="generate-output-mode" class="panel-footer-select" aria-label="Emit as">
                     <option value="function" selected>Function</option>
                     <option value="public_static">public static</option>
                     <option value="protected_static">protected static</option>
                     <option value="private_static">private static</option>
                   </select>
-                </label>
-                <button
-                  type="button"
-                  class="option-help"
-                  aria-label="Help: Emit as"
-                  aria-describedby="help-emit-as"
-                  data-tooltip="Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility."
-                >?</button>
-                <span id="help-emit-as" class="visually-hidden">Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility.</span>
-              </div>
-              <div class="panel-footer-inline-pair">
+                  <button
+                    type="button"
+                    class="option-help"
+                    aria-label="Help: Emit as"
+                    aria-describedby="help-emit-as"
+                    data-tooltip="Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility."
+                  >?</button>
+                  <span id="help-emit-as" class="visually-hidden">Shape of the emitted PHP: top-level functions, or static methods with the chosen visibility.</span>
+                </div>
+                <div class="panel-footer-option-row">
+                  <label class="panel-footer-option" for="generate-php-header">
+                    <input
+                      type="checkbox"
+                      id="generate-php-header"
+                    >
+                    <span>&lt;?php</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="option-help"
+                    aria-label="Help: PHP file header"
+                    aria-describedby="help-php-header"
+                    data-tooltip="When on, prepends &lt;?php declare(strict_types = 1); so the output is a standalone PHP file. When off (default), emits a snippet you can paste into an existing file."
+                  >?</button>
+                  <span id="help-php-header" class="visually-hidden">When on, prepends &lt;?php declare(strict_types = 1); so the output is a standalone PHP file. When off (default), emits a snippet you can paste into an existing file.</span>
+                </div>
                 <div class="panel-footer-option-row">
                   <label class="panel-footer-option" for="generate-prioritize-readability">
                     <input
@@ -145,14 +159,11 @@
             <div class="panel-footer-group generate-docblock-option" role="group" aria-labelledby="footer-group-aliases" hidden>
               <span id="footer-group-aliases" class="panel-footer-group-title">Aliases</span>
               <div class="panel-footer-option-row">
-                <label class="panel-footer-emit" for="generate-emit-aliases">
-                  <span id="emit-aliases-label" class="panel-footer-emit-label">Emit</span>
-                  <select id="generate-emit-aliases" class="panel-footer-select" aria-labelledby="footer-group-aliases emit-aliases-label">
-                    <option value="none">None</option>
-                    <option value="local" selected>Local</option>
-                    <option value="top">Top</option>
-                  </select>
-                </label>
+                <select id="generate-emit-aliases" class="panel-footer-select" aria-label="Emit aliases">
+                  <option value="none">None</option>
+                  <option value="local" selected>Local</option>
+                  <option value="top">Top</option>
+                </select>
                 <button
                   type="button"
                   class="option-help"

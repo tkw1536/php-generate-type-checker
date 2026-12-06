@@ -15,6 +15,17 @@ describe('runCli generate', () => {
     expect(res.stdout).toBe(generateChecker(source));
   });
 
+  it('prepends <?php declare(strict_types = 1); when --php-header is passed', () => {
+    const source = 'int';
+    const args = parseCliArgs(['--php-header', source]);
+    const res = runCli(source, args);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout.startsWith('<?php declare(strict_types = 1);\n\n')).toBe(
+      true,
+    );
+    expect(res.stdout).toBe(generateChecker(source, { phpHeader: true }));
+  });
+
   it('prints valid PHP on STDOUT, errors on STDERR, and exits 1 on partial failure', () => {
     const source = `/**
  * @phpstan-type Good int

@@ -116,7 +116,7 @@ Package stays private; `package.json` `bin` (`php-generate-type-checker`) is for
 Stable surface (see `yarn cli --help` for details):
 
 - Input: positional types **or** `--file` / `-f` (`-` = STDIN)
-- Generate: `--emit`, `--optimize` / `--no-optimize`, `--verbose-phpdoc`, `--emit-aliases`, `--resolve-aliases`, `--seal-array-shapes`, `--unsafe-string-array-keys`
+- Generate: `--emit`, `--optimize` / `--no-optimize`, `--verbose-phpdoc`, `--php-header`, `--emit-aliases`, `--emit-aliases-mode`, `--resolve-aliases`, `--seal-array-shapes`, `--unsafe-string-array-keys`
 - Output: default PHP on STDOUT; `--type`, `--trace`, or `--examples` (mutually exclusive)
 
 `--type`, `--trace`, and `--examples` **payload schemas are unstable** (inspection only; Type / Trace / Examples).

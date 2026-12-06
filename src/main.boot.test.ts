@@ -40,6 +40,7 @@ async function restoresControlsFromUrlFragment(): Promise<void> {
   const fragment = encodeFragmentState({
     optimize: true,
     verbosePhpdoc: true,
+    phpHeader: true,
     unsafeStringArrayKeys: true,
     sealArrayShapes: true,
     emit: 'public_static',
@@ -61,6 +62,9 @@ async function restoresControlsFromUrlFragment(): Promise<void> {
       .checked,
   ).toBe(true);
   expect(
+    document.querySelector<HTMLInputElement>('#generate-php-header')!.checked,
+  ).toBe(true);
+  expect(
     document.querySelector<HTMLInputElement>(
       '#generate-unsafe-string-array-keys',
     )!.checked,
@@ -74,6 +78,7 @@ async function restoresControlsFromUrlFragment(): Promise<void> {
   ).toBe('public_static');
 
   const php = phpCodeText();
+  expect(php.startsWith('<?php declare(strict_types = 1);\n\n')).toBe(true);
   expect(php).toContain('public static function');
   expect(php).toMatch(/function isInt\b/u);
   expect(php).toContain('Checks if the given value is an int.');

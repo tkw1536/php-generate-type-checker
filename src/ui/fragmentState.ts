@@ -6,6 +6,7 @@ import type {
 export interface AppFragmentState {
   readonly optimize: boolean;
   readonly verbosePhpdoc: boolean;
+  readonly phpHeader: boolean;
   readonly unsafeStringArrayKeys: boolean;
   readonly sealArrayShapes: boolean;
   readonly emit: CheckerOutputMode;
@@ -87,6 +88,7 @@ export function encodeFragmentState(state: AppFragmentState): string {
   const params = new URLSearchParams();
   params.set('optimize', state.optimize ? '1' : '0');
   params.set('verbose', state.verbosePhpdoc ? '1' : '0');
+  params.set('header', state.phpHeader ? '1' : '0');
   params.set('unsafekeys', state.unsafeStringArrayKeys ? '1' : '0');
   params.set('seal', state.sealArrayShapes ? '1' : '0');
   params.set('emit', state.emit);
@@ -108,6 +110,7 @@ export function decodeFragmentState(
   const parsed = {
     optimize: parseBoolParam(params.get('optimize')),
     verbosePhpdoc: parseBoolParam(params.get('verbose')),
+    phpHeader: parseBoolParam(params.get('header')),
     unsafeStringArrayKeys: parseBoolParam(params.get('unsafekeys')),
     sealArrayShapes: parseSealArrayShapes(
       params.get('seal'),
@@ -122,6 +125,7 @@ export function decodeFragmentState(
   if (
     parsed.optimize === undefined &&
     parsed.verbosePhpdoc === undefined &&
+    parsed.phpHeader === undefined &&
     parsed.unsafeStringArrayKeys === undefined &&
     parsed.sealArrayShapes === undefined &&
     parsed.emit === undefined &&
@@ -135,31 +139,28 @@ export function decodeFragmentState(
   return buildPartialFragmentState(parsed);
 }
 
-function buildPartialFragmentState(parsed: {
-  readonly optimize: boolean | undefined;
-  readonly verbosePhpdoc: boolean | undefined;
-  readonly unsafeStringArrayKeys: boolean | undefined;
-  readonly sealArrayShapes: boolean | undefined;
-  readonly emit: CheckerOutputMode | undefined;
-  readonly emitAliases: EmitAliasesMode | undefined;
-  readonly resolveAliases: boolean | undefined;
-  readonly input: string | null;
-}): Readonly<Partial<AppFragmentState>> {
-  const state: {
-    optimize?: boolean;
-    verbosePhpdoc?: boolean;
-    unsafeStringArrayKeys?: boolean;
-    sealArrayShapes?: boolean;
-    emit?: CheckerOutputMode;
-    emitAliases?: EmitAliasesMode;
-    resolveAliases?: boolean;
-    input?: string;
-  } = {};
+type ParsedFragmentParams = {
+  readonly [K in Exclude<keyof AppFragmentState, 'input'>]:
+    | AppFragmentState[K]
+    | undefined;
+} & { readonly input: string | null };
+
+type MutablePartialFragmentState = {
+  -readonly [K in keyof AppFragmentState]?: AppFragmentState[K];
+};
+
+function buildPartialFragmentState(
+  parsed: ParsedFragmentParams,
+): Readonly<Partial<AppFragmentState>> {
+  const state: MutablePartialFragmentState = {};
   if (parsed.optimize !== undefined) {
     state.optimize = parsed.optimize;
   }
   if (parsed.verbosePhpdoc !== undefined) {
     state.verbosePhpdoc = parsed.verbosePhpdoc;
+  }
+  if (parsed.phpHeader !== undefined) {
+    state.phpHeader = parsed.phpHeader;
   }
   if (parsed.unsafeStringArrayKeys !== undefined) {
     state.unsafeStringArrayKeys = parsed.unsafeStringArrayKeys;

@@ -39,6 +39,11 @@ export function getVerbosePhpdoc(): boolean {
   return el?.checked === true;
 }
 
+export function getPhpHeader(): boolean {
+  const el = document.querySelector<HTMLInputElement>('#generate-php-header');
+  return el?.checked === true;
+}
+
 export function getEmitPhpstanTypeAliases(): EmitAliasesMode {
   const el = document.querySelector<HTMLSelectElement>('#generate-emit-aliases');
   const v = el?.value;
@@ -85,6 +90,7 @@ export function readUiFragmentState(): AppFragmentState {
   return {
     optimize: getOptimize(),
     verbosePhpdoc: getVerbosePhpdoc(),
+    phpHeader: getPhpHeader(),
     unsafeStringArrayKeys: getUnsafeStringArrayKeys(),
     sealArrayShapes: getSealArrayShapes(),
     emit: getGenerateOutputMode(),
@@ -106,6 +112,11 @@ export function applyFragmentState(
     document.querySelector<HTMLInputElement>(
       '#generate-verbose-phpdoc',
     )!.checked = fragment.verbosePhpdoc;
+  }
+  if (fragment.phpHeader !== undefined) {
+    document.querySelector<HTMLInputElement>(
+      '#generate-php-header',
+    )!.checked = fragment.phpHeader;
   }
   if (fragment.unsafeStringArrayKeys !== undefined) {
     document.querySelector<HTMLInputElement>(
@@ -145,6 +156,7 @@ export function getGenerateOptions(): {
   readonly output: CheckerOutputMode;
   readonly prioritizeReadabilityOverCompactness: boolean;
   readonly verbosePhpdoc: boolean;
+  readonly phpHeader: boolean;
   readonly unsafeStringArrayKeys: boolean;
   readonly sealArrayShapes: boolean;
 } {
@@ -153,6 +165,7 @@ export function getGenerateOptions(): {
     prioritizeReadabilityOverCompactness:
       getPrioritizeReadabilityOverCompactness(),
     verbosePhpdoc: getVerbosePhpdoc(),
+    phpHeader: getPhpHeader(),
     unsafeStringArrayKeys: getUnsafeStringArrayKeys(),
     sealArrayShapes: getSealArrayShapes(),
   };

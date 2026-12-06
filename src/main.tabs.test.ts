@@ -145,6 +145,7 @@ function listUnionTraceHash(): string {
   return `#${encodeFragmentState({
     optimize: true,
     verbosePhpdoc: false,
+    phpHeader: false,
     unsafeStringArrayKeys: false,
     sealArrayShapes: false,
     emit: 'function',

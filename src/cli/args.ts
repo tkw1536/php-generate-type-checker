@@ -27,6 +27,7 @@ export type CliArgs = {
   readonly emit: CheckerOutputMode;
   readonly optimize: boolean;
   readonly verbosePhpdoc: boolean;
+  readonly phpHeader: boolean;
   readonly emitAliases: EmitAliasesMode;
   readonly resolveAliases: boolean;
   readonly sealArrayShapes: boolean;
@@ -61,6 +62,7 @@ Generate options (defaults match the UI):
   --optimize             Run the optimizer (default)
   --no-optimize          Skip the optimizer
   --verbose-phpdoc       Multi-line Drupal-style PHPDoc on checkers
+  --php-header           Prepend <?php declare(strict_types = 1); header
   --emit-aliases         Re-emit @phpstan-type aliases at the top (shorthand for --emit-aliases-mode top)
   --emit-aliases-mode <mode>
                          none | local | top (default: ${DEFAULT_EMIT_ALIASES_MODE})
@@ -99,6 +101,7 @@ function runParseArgs(argv: readonly string[]) {
         emit: { type: 'string', default: DEFAULT_CHECKER_OUTPUT },
         optimize: { type: 'boolean', default: true },
         'verbose-phpdoc': { type: 'boolean', default: false },
+        'php-header': { type: 'boolean', default: false },
         'emit-aliases': { type: 'boolean', default: false },
         'emit-aliases-mode': { type: 'string' },
         'resolve-aliases': { type: 'boolean', default: false },
@@ -152,6 +155,7 @@ function buildCliArgs(values: object, positionals: readonly string[]): CliArgs {
     // Default on; --no-optimize clears the boolean under allowNegative.
     optimize: Object.getOwnPropertyDescriptor(values, 'optimize')?.value !== false,
     verbosePhpdoc: readBool(values, 'verbose-phpdoc'),
+    phpHeader: readBool(values, 'php-header'),
     emitAliases,
     resolveAliases: readBool(values, 'resolve-aliases'),
     sealArrayShapes: readBool(values, 'seal-array-shapes'),

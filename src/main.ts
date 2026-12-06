@@ -35,6 +35,9 @@ const prioritizeReadabilityCheckbox = document.querySelector<HTMLInputElement>(
 const verbosePhpdocCheckbox = document.querySelector<HTMLInputElement>(
   '#generate-verbose-phpdoc',
 )!;
+const phpHeaderCheckbox = document.querySelector<HTMLInputElement>(
+  '#generate-php-header',
+)!;
 const emitAliasesCheckbox =
   document.querySelector<HTMLInputElement>('#generate-emit-aliases')!;
 const resolveAliasesCheckbox = document.querySelector<HTMLInputElement>(
@@ -51,6 +54,7 @@ typeInput.addEventListener('input', onGenerateInputChanged);
 outputModeSelect.addEventListener('change', generateNow);
 prioritizeReadabilityCheckbox.addEventListener('change', generateNow);
 verbosePhpdocCheckbox.addEventListener('change', generateNow);
+phpHeaderCheckbox.addEventListener('change', generateNow);
 emitAliasesCheckbox.addEventListener('change', generateNow);
 resolveAliasesCheckbox.addEventListener('change', generateNow);
 unsafeStringArrayKeysCheckbox.addEventListener('change', () => {

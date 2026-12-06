@@ -46,6 +46,7 @@ export function runCli(source: string, args: CliArgs): CliRunResult {
     // UI Optimize on ⇒ prioritizeReadabilityOverCompactness off.
     prioritizeReadabilityOverCompactness: !args.optimize,
     verbosePhpdoc: args.verbosePhpdoc,
+    phpHeader: args.phpHeader,
     emitPhpstanTypeAliases: args.emitAliases,
     resolveAliases: args.resolveAliases,
     sealArrayShapes: args.sealArrayShapes,

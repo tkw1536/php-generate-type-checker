@@ -8,6 +8,7 @@ import {
 const sample: AppFragmentState = {
   optimize: false,
   verbosePhpdoc: true,
+  phpHeader: true,
   unsafeStringArrayKeys: true,
   sealArrayShapes: true,
   emit: 'public_static',
@@ -21,6 +22,7 @@ describe('fragmentState encode and decode', () => {
     const encoded = encodeFragmentState(sample);
     expect(encoded).toContain('optimize=0');
     expect(encoded).toContain('verbose=1');
+    expect(encoded).toContain('header=1');
     expect(encoded).toContain('unsafekeys=1');
     expect(encoded).toContain('seal=1');
     expect(encoded).not.toContain('unseal=');

@@ -190,6 +190,8 @@ export function optimize(ir: CheckerIR): OptimizeResult {
   return optimizeIr(ir);
 }
 
+const PHP_FILE_HEADER = '<?php declare(strict_types = 1);\n\n';
+
 export function renderChecker(
   ir: CheckerIR,
   input: RenderCheckerInput,
@@ -230,9 +232,11 @@ export function renderChecker(
     localPhpstanTypeAliasesByName: localAliasesByName,
   });
 
-  if (!isClassOutput && topAliases !== undefined) {
-    return formatPhpstanTypeAliasesBlock(topAliases) + php;
-  }
-
-  return php;
+  const body =
+    !isClassOutput && topAliases !== undefined
+      ? formatPhpstanTypeAliasesBlock(topAliases) + php
+      : php;
+  return input.phpHeader === true && body !== ''
+    ? `${PHP_FILE_HEADER}${body}`
+    : body;
 }

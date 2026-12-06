@@ -41,6 +41,11 @@ export interface GenerateCheckerOptions {
    */
   readonly verbosePhpdoc?: boolean;
   /**
+   * When `true`, prepend `<?php declare(strict_types = 1);` so the output is a standalone PHP file.
+   * When `false` (default), emit a snippet that can be pasted into an existing file.
+   */
+  readonly phpHeader?: boolean;
+  /**
    * When `true`, keep array/list shapes without `...` sealed for runtime
    * codegen (reject unknown keys), matching PHPStan 2.2 bleeding-edge sealed
    * shapes. When `false` / omitted (default), those shapes are treated as
