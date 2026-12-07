@@ -37,6 +37,17 @@
             <textarea id="type-input" spellcheck="false" aria-label="PHPDoc @phpstan-type aliases or plain types" placeholder="/** @phpstan-type Name … */ (or plain type expressions)"></textarea>
           </div>
           <div class="panel-footer panel-footer--generate">
+            <button
+              type="button"
+              id="generate-options-toggle"
+              class="panel-footer-toggle"
+              aria-expanded="false"
+              aria-controls="generate-options-body"
+            >
+              <span class="panel-footer-toggle-chevron" aria-hidden="true"></span>
+              <span>Options</span>
+            </button>
+            <div id="generate-options-body" class="panel-footer-groups">
             <div class="panel-footer-group" role="group" aria-labelledby="footer-group-output">
               <span id="footer-group-output" class="panel-footer-group-title">Output</span>
               <div class="panel-footer-grid-2">
@@ -191,6 +202,7 @@
                 <span id="help-resolve-aliases" class="visually-hidden">When on, non-recursive @phpstan-type cross-references are inlined into each alias body; recursive aliases are not inlined and remain as calls to their checker. When off (default), all aliases stay as named references and call the matching entry checker.</span>
               </div>
             </div>
+            </div>
           </div>
         </section>
         <section class="panel panel-output" aria-labelledby="output-panel-heading">
@@ -320,6 +332,17 @@
             class="panel-footer panel-footer--output panel-footer--caution"
             role="note"
           >
+            <button
+              type="button"
+              id="output-footer-toggle"
+              class="panel-footer-toggle"
+              aria-expanded="false"
+              aria-controls="output-footer-body"
+            >
+              <span class="panel-footer-toggle-chevron" aria-hidden="true"></span>
+              <span>Notes</span>
+            </button>
+            <div id="output-footer-body" class="output-footer-body">
             <div
               class="output-footer-pane"
               data-output-footer="errors"
@@ -374,6 +397,7 @@
                 <strong id="php-output-warning-label">Warning:</strong>
                 <span id="php-output-warning-text">Always review generated PHP before using it in production.</span>
               </p>
+            </div>
             </div>
           </div>
         </section>

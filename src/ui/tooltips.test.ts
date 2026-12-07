@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   placeTooltip,
   TOOLTIP_GAP,
   TOOLTIP_VIEWPORT_MARGIN,
-} from './tooltips.ts';
+} from './tooltipPlace.ts';
+import { setupFloatingTooltips } from './tooltips.ts';
 
 const viewport = { width: 1000, height: 800 };
 const tip = { width: 200, height: 80 };
@@ -107,4 +109,38 @@ describe('placeTooltip', () => {
   it('clamps horizontally near the left edge', clampsHorizontallyNearLeftEdge);
   it('clamps horizontally near the right edge', clampsHorizontallyNearRightEdge);
   it('caps maxWidth to the viewport minus margins', capsMaxWidthToViewport);
+});
+
+describe('setupFloatingTooltips touch and tap behavior', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('pins on tap/click, ignores touch pointerout, and dismisses on outside tap', () => {
+    document.body.innerHTML =
+      '<button type="button" class="option-help" data-tooltip="Help text">?</button><div id="outside">outside</div>';
+    setupFloatingTooltips();
+
+    const trigger = document.querySelector<HTMLButtonElement>('.option-help')!;
+    const outside = document.querySelector<HTMLElement>('#outside')!;
+    const tooltipEl = document.querySelector<HTMLElement>('#ui-tooltip')!;
+
+    // Synthetic touch pointerover/pointerout must not immediately hide a tapped tooltip.
+    trigger.dispatchEvent(
+      new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }),
+    );
+    trigger.dispatchEvent(
+      new PointerEvent('pointerout', { bubbles: true, pointerType: 'touch' }),
+    );
+    trigger.click();
+
+    expect(tooltipEl.hidden).toBe(false);
+    expect(tooltipEl.textContent).toBe('Help text');
+
+    // Tapping outside dismisses the tooltip.
+    outside.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }),
+    );
+    expect(tooltipEl.hidden).toBe(true);
+  });
 });

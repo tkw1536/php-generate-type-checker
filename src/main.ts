@@ -97,9 +97,26 @@ function setupExamples(): void {
   });
 }
 
+function setupMobileFooterToggle(
+  toggleSelector: string,
+  footerSelector: string,
+): void {
+  const toggle = document.querySelector<HTMLButtonElement>(toggleSelector);
+  const footer = document.querySelector<HTMLElement>(footerSelector);
+  if (toggle === null || footer === null) {
+    return;
+  }
+  toggle.addEventListener('click', () => {
+    const expanded = footer.classList.toggle('panel-footer--expanded');
+    toggle.setAttribute('aria-expanded', String(expanded));
+  });
+}
+
 setupHelpTooltips();
 setupFloatingTooltips();
 setupOutputTabs();
 setupExamples();
+setupMobileFooterToggle('#generate-options-toggle', '.panel-footer--generate');
+setupMobileFooterToggle('#output-footer-toggle', '#output-footer');
 initTypeInputFromFragment();
 runGenerate(outputPanelSet);

@@ -182,6 +182,28 @@ async function updatesPhpWhenOptionsChange(): Promise<void> {
   expect(phpCodeText()).toContain('public static function');
 }
 
+async function togglesMobileOptionsDrawer(): Promise<void> {
+  await bootApp();
+  for (const [toggleSel, footerSel] of [
+    ['#generate-options-toggle', '.panel-footer--generate'],
+    ['#output-footer-toggle', '#output-footer'],
+  ] as const) {
+    const toggle = document.querySelector<HTMLButtonElement>(toggleSel)!;
+    const footer = document.querySelector<HTMLElement>(footerSel)!;
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(footer.classList.contains('panel-footer--expanded')).toBe(false);
+
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(footer.classList.contains('panel-footer--expanded')).toBe(true);
+
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(footer.classList.contains('panel-footer--expanded')).toBe(false);
+  }
+}
+
 describe('app UI boot', () => {
   afterEach(resetDom);
 
@@ -208,5 +230,9 @@ describe('app UI boot', () => {
   it(
     'updates PHP when optimize, verbose PHPDoc, and emit options change',
     updatesPhpWhenOptionsChange,
+  );
+  it(
+    'toggles the mobile options drawer expanded state',
+    togglesMobileOptionsDrawer,
   );
 });
